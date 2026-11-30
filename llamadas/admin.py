@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import InformeLlamada, RegistroLlamada
+from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
 
 
 @admin.register(InformeLlamada)
@@ -33,3 +33,29 @@ class RegistroLlamadaAdmin(admin.ModelAdmin):
     list_filter = ('estado', 'linea_origen', 'inicio')
     search_fields = ('numero_origen', 'numero_destino', 'nombre_llamante', 'id_unico')
     readonly_fields = ('creado',)
+
+
+@admin.register(SincronizacionNAS)
+class SincronizacionNASAdmin(admin.ModelAdmin):
+    list_display = (
+        'iniciada',
+        'finalizada',
+        'origen',
+        'estado',
+        'archivos_procesados',
+        'registros_creados',
+        'registros_duplicados',
+        'errores',
+    )
+    list_filter = ('estado', 'origen', 'iniciada')
+    readonly_fields = (
+        'iniciada',
+        'finalizada',
+        'origen',
+        'estado',
+        'archivos_procesados',
+        'registros_creados',
+        'registros_duplicados',
+        'errores',
+        'detalle',
+    )

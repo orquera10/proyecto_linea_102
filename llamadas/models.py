@@ -82,3 +82,27 @@ class RegistroLlamada(models.Model):
 
     def __str__(self):
         return f'{self.inicio:%Y-%m-%d %H:%M} - {self.get_estado_display()}'
+
+
+class SincronizacionNAS(models.Model):
+    class Estado(models.TextChoices):
+        OK = 'ok', 'Exitosa'
+        ERROR = 'error', 'Error'
+
+    iniciada = models.DateTimeField(auto_now_add=True)
+    finalizada = models.DateTimeField(blank=True, null=True)
+    origen = models.CharField(max_length=30, default='automatica')
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.OK)
+    archivos_procesados = models.PositiveIntegerField(default=0)
+    registros_creados = models.PositiveIntegerField(default=0)
+    registros_duplicados = models.PositiveIntegerField(default=0)
+    errores = models.PositiveIntegerField(default=0)
+    detalle = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-iniciada']
+        verbose_name = 'sincronizacion NAS'
+        verbose_name_plural = 'sincronizaciones NAS'
+
+    def __str__(self):
+        return f'{self.iniciada:%Y-%m-%d %H:%M} ({self.get_estado_display()}) +{self.registros_creados}'

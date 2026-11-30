@@ -7,8 +7,19 @@
     <div class="actions">
         <div>
             <h1>Estadisticas de llamadas</h1>
-            <p class="muted">Resumen de los registros importados desde CSV.</p>
+            <p class="muted">
+                Registros sincronizados automaticamente desde el NAS.
+                {% if ultima_sync and ultima_sync.finalizada %}
+                    Ultima sincronizacion: {{ ultima_sync.finalizada|date:"d/m/Y H:i" }}.
+                {% endif %}
+            </p>
         </div>
+        {% if user.is_staff and nas_configurado %}
+            <form method="post" action="{% url 'llamadas:sync_nas' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" style="margin-top: 0;">Sincronizar ahora</button>
+            </form>
+        {% endif %}
     </div>
 
     <form id="stats-filter-form" method="get" class="filter-bar">

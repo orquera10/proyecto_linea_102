@@ -587,9 +587,6 @@
             <nav>
                 {% if user.is_authenticated %}
                     <a href="{% url 'llamadas:stats' %}">Estadisticas</a>
-                    {% if user.is_staff %}
-                        <a href="{% url 'llamadas:import' %}">Importar CSV</a>
-                    {% endif %}
                     <details class="user-menu">
                         <summary>
                             <span class="user-avatar">{{ user.username|first }}</span>

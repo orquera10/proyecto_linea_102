@@ -1,12 +1,15 @@
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import InformeLlamada, RegistroLlamada
+from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .sync import sincronizar_desde_nas
 
 
 class InformeLlamadaTests(TestCase):
@@ -46,17 +49,45 @@ class InformeLlamadaTests(TestCase):
         self.assertRedirects(response, informe.get_absolute_url())
         self.assertEqual(informe.creado_por, self.user)
 
-    def test_import_button_only_staff_stats(self):
+    def test_sync_button_only_staff_and_no_import_nav(self):
         self.client.force_login(self.user)
-        response = self.client.get(reverse('llamadas:stats'))
+        with override_settings(NAS_CDR_LOCAL_PATH='/tmp/nas-demo'):
+            response = self.client.get(reverse('llamadas:stats'))
+            self.assertNotContains(response, 'Importar CSV')
+            self.assertNotContains(response, 'Sincronizar ahora')
 
-        self.assertNotContains(response, 'Importar CSV')
+            self.user.is_staff = True
+            self.user.save()
+            response = self.client.get(reverse('llamadas:stats'))
+            self.assertNotContains(response, 'Importar CSV')
+            self.assertContains(response, 'Sincronizar ahora')
 
-        self.user.is_staff = True
-        self.user.save()
-        response = self.client.get(reverse('llamadas:stats'))
+    def test_sincronizar_desde_nas_local_english_grandstream_csv(self):
+        today = timezone.localdate().strftime('%Y-%m-%d')
+        with TemporaryDirectory() as tmpdir:
+            cdr_dir = Path(tmpdir) / today / 'cdr'
+            cdr_dir.mkdir(parents=True)
+            (cdr_dir / f'cdr_{today}.csv').write_text(
+                'Caller Number,Callee Number,Start Time,Answer Time,End Time,Call Time,Talk Time,'
+                'Disposition,Unique ID,Log Userfield,Caller Name,Answered by,Source Trunk Name\n'
+                f'543884548414,200,{today} 01:38:30,{today} 01:39:07,{today} 01:39:07,36,0,'
+                'NO ANSWER,1795667910.4128,Inbound,,,Linea2\n'
+                f'543883319367,200,{today} 03:01:02,{today} 03:01:26,{today} 03:01:40,38,14,'
+                'ANSWERED,1795672862.4132,Inbound,,200,Linea2\n',
+                encoding='utf-8',
+            )
 
-        self.assertContains(response, 'Importar CSV')
+            with override_settings(NAS_CDR_LOCAL_PATH=tmpdir, NAS_SYNC_LOOKBACK_DAYS=7):
+                sync1 = sincronizar_desde_nas(origen='test')
+                self.assertEqual(sync1.estado, SincronizacionNAS.Estado.OK)
+                self.assertEqual(sync1.archivos_procesados, 1)
+                self.assertEqual(sync1.registros_creados, 2)
+                self.assertEqual(RegistroLlamada.objects.count(), 2)
+
+                sync2 = sincronizar_desde_nas(origen='test')
+                self.assertEqual(sync2.registros_creados, 0)
+                self.assertEqual(sync2.registros_duplicados, 2)
+                self.assertEqual(RegistroLlamada.objects.count(), 2)
 
     def test_non_staff_cannot_access_import_screen(self):
         self.client.force_login(self.user)

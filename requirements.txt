@@ -1,4 +1,5 @@
 Django==6.0.4
 gunicorn>=23.0
+paramiko>=3.5
 psycopg[binary]>=3.2
 whitenoise>=6.9

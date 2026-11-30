@@ -114,10 +114,10 @@ if os.environ.get('DB_ENGINE', '').lower() in {'postgres', 'postgresql'}:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('DB_NAME', 'proyecto_linea_102'),
+            'NAME': os.environ.get('DB_NAME', 'linea102'),
             'USER': os.environ.get('DB_USER', 'postgres'),
             'PASSWORD': os.environ.get('DB_PASSWORD', ''),
-            'HOST': os.environ.get('DB_HOST', '192.168.1.25'),
+            'HOST': os.environ.get('DB_HOST', 'd10pcq23qmskr0esblrlikcv'),
             'PORT': os.environ.get('DB_PORT', '5432'),
         }
     }
@@ -177,3 +177,14 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'llamadas:stats'
 LOGOUT_REDIRECT_URL = 'login'
+
+# Sincronizacion automatica de CDR desde NAS
+NAS_SYNC_ENABLED = env_bool('NAS_SYNC_ENABLED', True)
+NAS_SYNC_INTERVAL_SECONDS = int(os.environ.get('NAS_SYNC_INTERVAL_SECONDS', '1800'))
+NAS_SYNC_LOOKBACK_DAYS = int(os.environ.get('NAS_SYNC_LOOKBACK_DAYS', '7'))
+NAS_CDR_LOCAL_PATH = os.environ.get('NAS_CDR_LOCAL_PATH', '').strip()
+NAS_SFTP_HOST = os.environ.get('NAS_SFTP_HOST', '').strip()
+NAS_SFTP_PORT = int(os.environ.get('NAS_SFTP_PORT', '22'))
+NAS_SFTP_USER = os.environ.get('NAS_SFTP_USER', '').strip()
+NAS_SFTP_PASSWORD = os.environ.get('NAS_SFTP_PASSWORD', '')
+NAS_SFTP_CDR_PATH = os.environ.get('NAS_SFTP_CDR_PATH', '').strip()

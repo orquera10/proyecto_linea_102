@@ -1,7 +1,4 @@
-import csv
 import calendar
-from datetime import datetime
-from io import TextIOWrapper
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
@@ -14,7 +11,8 @@ from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from .forms import ImportarLlamadasForm, InformeLlamadaForm
-from .models import InformeLlamada, RegistroLlamada
+from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .sync import importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
 
 
 MESES = [
@@ -42,40 +40,6 @@ ESTADO_COLORES = {
 EXTENSIONES_OPERADORES = {
     '200': 'Operador 1',
 }
-
-
-def csv_value(row, *names):
-    for name in names:
-        if name in row:
-            return (row.get(name) or '').strip()
-    return ''
-
-
-def csv_has_column(headers, *names):
-    return any(name in headers for name in names)
-
-
-def parse_int(value):
-    try:
-        return int(float(str(value or '0').strip()))
-    except ValueError:
-        return 0
-
-
-def parse_datetime(value):
-    value = str(value or '').strip()
-    if not value:
-        return None
-    try:
-        return timezone.make_aware(datetime.strptime(value, '%Y-%m-%d %H:%M:%S'))
-    except ValueError:
-        return None
-
-
-def normalize_status(value):
-    status = str(value or '').strip().upper()
-    valid_statuses = {choice[0] for choice in RegistroLlamada.Estado.choices}
-    return status if status in valid_statuses else ''
 
 
 def parse_filter_int(request, name, minimum=None, maximum=None):
@@ -296,6 +260,10 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 }
             )
 
+        ultima_sync = SincronizacionNAS.objects.filter(
+            estado=SincronizacionNAS.Estado.OK,
+        ).first()
+
         return render(
             request,
             self.template_name,
@@ -319,8 +287,48 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'conversacion_promedio': format_seconds(agregados['conversacion_promedio']),
                 'registros': registros,
                 'registros_mostrados': min(total, 100),
+                'ultima_sync': ultima_sync,
+                'nas_configurado': nas_configurado(),
             },
         )
+
+
+class SincronizarNASView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def handle_no_permission(self):
+        if self.request.user.is_authenticated:
+            messages.error(self.request, 'No tenes permiso para sincronizar llamadas.')
+            return redirect('llamadas:stats')
+        return super().handle_no_permission()
+
+    def post(self, request):
+        if not nas_configurado():
+            messages.error(request, 'La sincronizacion con el NAS no esta configurada.')
+            return redirect('llamadas:stats')
+
+        try:
+            sync_log = sincronizar_desde_nas(origen='manual')
+        except Exception as exc:
+            messages.error(request, f'Error al sincronizar con el NAS: {exc}')
+            return redirect('llamadas:stats')
+
+        if sync_log is None:
+            messages.warning(request, 'Ya hay una sincronizacion en curso.')
+        elif sync_log.registros_creados:
+            messages.success(
+                request,
+                f'Sincronizacion completada: {sync_log.registros_creados} registros nuevos '
+                f'({sync_log.archivos_procesados} archivos revisados).',
+            )
+        else:
+            messages.success(
+                request,
+                f'Sincronizacion completada: sin registros nuevos '
+                f'({sync_log.archivos_procesados} archivos revisados).',
+            )
+        return redirect('llamadas:stats')
 
 
 class ImportarLlamadasView(LoginRequiredMixin, UserPassesTestMixin, View):
@@ -357,107 +365,38 @@ class ImportarLlamadasView(LoginRequiredMixin, UserPassesTestMixin, View):
                 },
             )
 
-        archivo = TextIOWrapper(form.cleaned_data['archivo'].file, encoding='utf-8-sig')
-        muestra = archivo.read(4096)
-        archivo.seek(0)
-        try:
-            dialect = csv.Sniffer().sniff(muestra, delimiters=',;')
-        except csv.Error:
-            dialect = csv.excel
-        reader = csv.DictReader(archivo, dialect=dialect)
-        creados = 0
-        duplicados = 0
-        errores = []
-        procesados = 0
-        estadisticas = {
-            'contestadas': 0,
-            'no_contestadas': 0,
-            'fallidas': 0,
-            'ocupadas': 0,
-        }
-        columnas_requeridas = [
-            ('Tiempo de inicio',),
-            ('Estado de la llamada',),
-            ('ID unico', 'ID único', 'ID Ãºnico'),
-        ]
-        headers = set(reader.fieldnames or [])
+        contenido = form.cleaned_data['archivo'].read().decode('utf-8-sig', errors='replace')
+        resultado = importar_csv_desde_texto(contenido)
 
-        if not headers:
+        if resultado['vacio']:
             messages.error(request, 'El CSV esta vacio o no tiene encabezados.')
             return render(
                 request,
                 self.template_name,
                 {
                     'form': ImportarLlamadasForm(),
-                    'errores': ['No se encontraron encabezados en el archivo.'],
+                    'errores': resultado['errores'],
                     'total_registros': RegistroLlamada.objects.count(),
                 },
             )
 
-        faltantes = [
-            ' / '.join(names)
-            for names in columnas_requeridas
-            if not csv_has_column(headers, *names)
-        ]
-        if faltantes:
+        if resultado['faltantes']:
             messages.error(request, 'El CSV no tiene todas las columnas necesarias.')
             return render(
                 request,
                 self.template_name,
                 {
                     'form': ImportarLlamadasForm(),
-                    'errores': [f'Falta la columna: {columna}.' for columna in faltantes],
+                    'errores': resultado['errores'],
                     'total_registros': RegistroLlamada.objects.count(),
                 },
             )
 
-        for numero_fila, row in enumerate(reader, start=2):
-            procesados += 1
-            status = normalize_status(csv_value(row, 'Estado de la llamada'))
-            inicio = parse_datetime(csv_value(row, 'Tiempo de inicio'))
-            id_unico = csv_value(row, 'ID unico', 'ID único')
-            conversacion = parse_int(csv_value(row, 'Tiempo de Conversacion', 'Tiempo de Conversación'))
-
-            if not id_unico:
-                errores.append(f'Fila {numero_fila}: falta ID unico.')
-                continue
-            if not inicio:
-                errores.append(f'Fila {numero_fila}: fecha de inicio invalida.')
-                continue
-            if not status:
-                errores.append(f'Fila {numero_fila}: estado de llamada invalido.')
-                continue
-
-            _, created = RegistroLlamada.objects.get_or_create(
-                id_unico=id_unico,
-                defaults={
-                    'numero_origen': csv_value(row, 'Numero de llamadas', 'Número de llamadas'),
-                    'numero_destino': csv_value(row, 'Numero de destinatario'),
-                    'nombre_llamante': csv_value(row, 'Nombre del llamante'),
-                    'respondido_por': csv_value(row, 'Respondido Por'),
-                    'linea_origen': csv_value(row, 'Nombre de origen de la troncal'),
-                    'tipo_registro': csv_value(row, 'Campo de usuario de registro'),
-                    'estado': status,
-                    'inicio': inicio,
-                    'respondida': parse_datetime(csv_value(row, 'Hora de respondida')),
-                    'finalizacion': parse_datetime(csv_value(row, 'Hora de finalizacion', 'Hora de finalización')),
-                    'duracion_segundos': parse_int(csv_value(row, 'Duracion de la llamada', 'Duración de la llamada')),
-                    'conversacion_segundos': conversacion,
-                },
-            )
-
-            if created:
-                creados += 1
-                if status == RegistroLlamada.Estado.ANSWERED:
-                    estadisticas['contestadas'] += 1
-                elif status == RegistroLlamada.Estado.NO_ANSWER:
-                    estadisticas['no_contestadas'] += 1
-                elif status == RegistroLlamada.Estado.FAILED:
-                    estadisticas['fallidas'] += 1
-                elif status == RegistroLlamada.Estado.BUSY:
-                    estadisticas['ocupadas'] += 1
-            else:
-                duplicados += 1
+        creados = resultado['creados']
+        duplicados = resultado['duplicados']
+        errores = resultado['errores']
+        procesados = resultado['procesados']
+        estadisticas = resultado['estadisticas']
 
         if creados:
             messages.success(request, f'Se importaron {creados} registros de llamadas.')
