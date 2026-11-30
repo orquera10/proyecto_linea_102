@@ -145,6 +145,7 @@
                         <th>Duracion</th>
                         <th>Conversacion</th>
                         <th>Efectiva</th>
+                        <th>Grabacion</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -157,6 +158,19 @@
                             <td>{{ registro.duracion }}</td>
                             <td>{{ registro.conversacion }}</td>
                             <td><span class="badge status-badge" style="background: {{ registro.efectiva_color }};">{{ registro.efectiva }}</span></td>
+                            <td>
+                                {% if registro.tiene_audio %}
+                                    <button
+                                        type="button"
+                                        class="audio-play-btn"
+                                        data-audio-url="{% url 'llamadas:audio' registro.id %}"
+                                    >
+                                        Escuchar
+                                    </button>
+                                {% else %}
+                                    <span class="muted">-</span>
+                                {% endif %}
+                            </td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -173,6 +187,23 @@
     statsFilterForm.querySelectorAll('select').forEach((select) => {
         select.addEventListener('change', () => {
             statsFilterForm.submit();
+        });
+    });
+
+    document.querySelectorAll('.audio-play-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('audio.audio-inline-player').forEach((other) => {
+                other.pause();
+            });
+            const audio = document.createElement('audio');
+            audio.className = 'audio-inline-player';
+            audio.controls = true;
+            audio.autoplay = true;
+            audio.preload = 'none';
+            audio.setAttribute('controlsList', 'nodownload noplaybackrate');
+            audio.addEventListener('contextmenu', (ev) => ev.preventDefault());
+            audio.src = btn.dataset.audioUrl;
+            btn.replaceWith(audio);
         });
     });
 </script>

@@ -68,6 +68,7 @@ class RegistroLlamada(models.Model):
     finalizacion = models.DateTimeField(blank=True, null=True)
     duracion_segundos = models.PositiveIntegerField(default=0)
     conversacion_segundos = models.PositiveIntegerField(default=0)
+    archivo_audio = models.CharField(max_length=255, blank=True, default='')
     creado = models.DateTimeField(auto_now_add=True)
 
     class Meta:

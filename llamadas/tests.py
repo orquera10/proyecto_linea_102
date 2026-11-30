@@ -98,7 +98,12 @@ class InformeLlamadaTests(TestCase):
                 encoding='utf-8',
             )
 
-            with override_settings(NAS_CDR_LOCAL_PATH=tmpdir, NAS_SYNC_LOOKBACK_DAYS=7):
+            with override_settings(
+                NAS_CDR_LOCAL_PATH=tmpdir,
+                NAS_AUDIO_LOCAL_PATH='',
+                NAS_SFTP_AUDIO_PATH='',
+                NAS_SYNC_LOOKBACK_DAYS=7,
+            ):
                 sync1 = sincronizar_desde_nas(origen='test')
                 self.assertEqual(sync1.estado, SincronizacionNAS.Estado.OK)
                 self.assertEqual(sync1.archivos_procesados, 1)
@@ -109,6 +114,60 @@ class InformeLlamadaTests(TestCase):
                 self.assertEqual(sync2.registros_creados, 0)
                 self.assertEqual(sync2.registros_duplicados, 2)
                 self.assertEqual(RegistroLlamada.objects.count(), 2)
+
+    def test_sincronizar_audios_y_reproducir_solo_online(self):
+        inicio = timezone.make_aware(datetime(2026, 11, 1, 0, 42, 54))
+        fin = timezone.make_aware(datetime(2026, 11, 1, 0, 46, 49))
+        reg = RegistroLlamada.objects.create(
+            id_unico='1793504574.1151',
+            numero_origen='543874020016',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=inicio,
+            finalizacion=fin,
+            duracion_segundos=235,
+            conversacion_segundos=211,
+        )
+        wav_ts = int(inicio.timestamp()) + 11
+        wav_bytes = b'RIFF\x24\x00\x00\x00WAVEfmt ' + b'\x00' * 32
+
+        with TemporaryDirectory() as tmpdir:
+            cdr_root = Path(tmpdir) / 'cdr'
+            cdr_root.mkdir()
+            audio_dir = Path(tmpdir) / 'audios' / 'PBX_Recordings_C074AD2AF0D6' / '2026-11'
+            audio_dir.mkdir(parents=True)
+            wav_name = f'auto-{wav_ts}-543874020016-200.wav'
+            (audio_dir / wav_name).write_bytes(wav_bytes)
+
+            with override_settings(
+                NAS_CDR_LOCAL_PATH=str(cdr_root),
+                NAS_AUDIO_LOCAL_PATH=str(Path(tmpdir) / 'audios'),
+            ):
+                sincronizar_desde_nas(full=True, origen='test')
+                reg.refresh_from_db()
+                self.assertEqual(
+                    reg.archivo_audio,
+                    f'PBX_Recordings_C074AD2AF0D6/2026-11/{wav_name}',
+                )
+
+                # Requiere login
+                anon = self.client.get(reverse('llamadas:audio', args=[reg.pk]))
+                self.assertEqual(anon.status_code, 302)
+
+                # Usuario autenticado puede reproducir con soporte Range e inline
+                self.client.force_login(self.user)
+                resp = self.client.get(reverse('llamadas:audio', args=[reg.pk]))
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp['Content-Type'], 'audio/wav')
+                self.assertEqual(resp['Content-Disposition'], 'inline')
+                self.assertEqual(b''.join(resp.streaming_content), wav_bytes)
+
+                partial = self.client.get(
+                    reverse('llamadas:audio', args=[reg.pk]),
+                    HTTP_RANGE='bytes=0-11',
+                )
+                self.assertEqual(partial.status_code, 206)
+                self.assertEqual(b''.join(partial.streaming_content), wav_bytes[:12])
 
     def test_non_staff_cannot_access_import_screen(self):
         self.client.force_login(self.user)

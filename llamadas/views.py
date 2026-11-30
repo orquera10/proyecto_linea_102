@@ -1,10 +1,12 @@
 import calendar
+import re
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import ExtractHour
-from django.shortcuts import redirect, render
+from django.http import Http404, StreamingHttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.urls import reverse_lazy
 from django.views import View
@@ -12,7 +14,7 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from .forms import ImportarLlamadasForm, InformeLlamadaForm
 from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
-from .sync import importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
+from .sync import abrir_audio_nas, importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
 
 
 MESES = [
@@ -248,6 +250,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         for registro in queryset.order_by('-inicio')[:100]:
             registros.append(
                 {
+                    'id': registro.id,
                     'inicio': registro.inicio,
                     'numero_origen': format_extension(registro.numero_origen),
                     'numero_destino': format_extension(registro.numero_destino, only_operator=True),
@@ -257,6 +260,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                     'conversacion': format_minutes(registro.conversacion_segundos),
                     'efectiva': 'Si' if registro.duracion_segundos > 120 else 'No',
                     'efectiva_color': '#17633a' if registro.duracion_segundos > 120 else '#b42318',
+                    'tiene_audio': bool(registro.archivo_audio),
                 }
             )
 
@@ -291,6 +295,69 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'nas_configurado': nas_configurado(),
             },
         )
+
+
+RANGE_RE = re.compile(r'bytes=(\d+)-(\d*)')
+
+
+def _stream_file_range(fh, closer, start, length, chunk_size=65536):
+    try:
+        fh.seek(start)
+        remaining = length
+        while remaining > 0:
+            data = fh.read(min(chunk_size, remaining))
+            if not data:
+                break
+            remaining -= len(data)
+            yield data
+    finally:
+        closer()
+
+
+class ReproducirAudioView(LoginRequiredMixin, View):
+    def get(self, request, pk):
+        registro = get_object_or_404(RegistroLlamada, pk=pk)
+        if not registro.archivo_audio:
+            raise Http404('Esta llamada no tiene grabacion disponible.')
+
+        try:
+            file_size, fh, closer = abrir_audio_nas(registro.archivo_audio)
+        except Exception as exc:
+            raise Http404('No se pudo cargar la grabacion desde el NAS.') from exc
+
+        range_header = request.META.get('HTTP_RANGE', '').strip()
+        match = RANGE_RE.match(range_header) if range_header else None
+
+        if match:
+            start = int(match.group(1))
+            end = int(match.group(2)) if match.group(2) else file_size - 1
+            if start >= file_size or end < start:
+                closer()
+                response = StreamingHttpResponse(status=416)
+                response['Content-Range'] = f'bytes */{file_size}'
+                return response
+            end = min(end, file_size - 1)
+            length = end - start + 1
+            response = StreamingHttpResponse(
+                _stream_file_range(fh, closer, start, length),
+                status=206,
+                content_type='audio/wav',
+            )
+            response['Content-Range'] = f'bytes {start}-{end}/{file_size}'
+            response['Content-Length'] = str(length)
+        else:
+            response = StreamingHttpResponse(
+                _stream_file_range(fh, closer, 0, file_size),
+                status=200,
+                content_type='audio/wav',
+            )
+            response['Content-Length'] = str(file_size)
+
+        response['Accept-Ranges'] = 'bytes'
+        response['Content-Disposition'] = 'inline'
+        response['X-Content-Type-Options'] = 'nosniff'
+        response['Cache-Control'] = 'private, no-store'
+        return response
 
 
 class SincronizacionNASListView(LoginRequiredMixin, UserPassesTestMixin, ListView):

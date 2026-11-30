@@ -13,6 +13,8 @@ from django.utils import timezone
 from .models import RegistroLlamada, SincronizacionNAS
 
 DATE_DIR_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+MONTH_DIR_RE = re.compile(r'^\d{4}-\d{2}$')
+AUDIO_FILE_RE = re.compile(r'^auto-(\d+)-([^-]+)-([^.]+)\.wav$', re.IGNORECASE)
 ADVISORY_LOCK_KEY = 102102
 
 REQUIRED_COLUMN_GROUPS = [
@@ -275,6 +277,237 @@ def nas_configurado():
     )
 
 
+def nas_audio_configurado():
+    return bool(
+        getattr(settings, 'NAS_AUDIO_LOCAL_PATH', '')
+        or (getattr(settings, 'NAS_SFTP_HOST', '') and getattr(settings, 'NAS_SFTP_AUDIO_PATH', ''))
+    )
+
+
+def _meses_incluidos(cutoff_date):
+    if cutoff_date is None:
+        return None
+    today = timezone.localdate()
+    meses = set()
+    cur = cutoff_date.replace(day=1)
+    end = today.replace(day=1)
+    while cur <= end:
+        meses.add(cur.strftime('%Y-%m'))
+        if cur.month == 12:
+            cur = cur.replace(year=cur.year + 1, month=1)
+        else:
+            cur = cur.replace(month=cur.month + 1)
+    return meses
+
+
+def _listar_audios_locales(base_dir, allowed_months):
+    if not os.path.isdir(base_dir):
+        return {}
+    por_mes = {}
+    for top in sorted(os.listdir(base_dir)):
+        if not top.startswith('PBX_Recordings_'):
+            continue
+        top_path = os.path.join(base_dir, top)
+        if not os.path.isdir(top_path):
+            continue
+        for ym in sorted(os.listdir(top_path)):
+            if not MONTH_DIR_RE.match(ym):
+                continue
+            if allowed_months is not None and ym not in allowed_months:
+                continue
+            ym_path = os.path.join(top_path, ym)
+            if not os.path.isdir(ym_path):
+                continue
+            for fname in sorted(os.listdir(ym_path)):
+                if AUDIO_FILE_RE.match(fname):
+                    por_mes.setdefault(ym, []).append(f'{top}/{ym}/{fname}')
+    return por_mes
+
+
+def _listar_audios_sftp(host, port, user, password, remote_dir, allowed_months):
+    import paramiko
+
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.connect(
+        hostname=host,
+        port=port,
+        username=user,
+        password=password,
+        timeout=15,
+        banner_timeout=15,
+    )
+    por_mes = {}
+    try:
+        sftp = ssh.open_sftp()
+        try:
+            for top in sorted(sftp.listdir(remote_dir)):
+                if not top.startswith('PBX_Recordings_'):
+                    continue
+                top_path = posixpath.join(remote_dir, top)
+                try:
+                    ym_entries = sorted(sftp.listdir(top_path))
+                except OSError:
+                    continue
+                for ym in ym_entries:
+                    if not MONTH_DIR_RE.match(ym):
+                        continue
+                    if allowed_months is not None and ym not in allowed_months:
+                        continue
+                    ym_path = posixpath.join(top_path, ym)
+                    try:
+                        files = sorted(sftp.listdir(ym_path))
+                    except OSError:
+                        continue
+                    for fname in files:
+                        if AUDIO_FILE_RE.match(fname):
+                            por_mes.setdefault(ym, []).append(f'{top}/{ym}/{fname}')
+        finally:
+            sftp.close()
+    finally:
+        ssh.close()
+    return por_mes
+
+
+def sincronizar_audios_nas(full=False, lookback_days=None):
+    """Vincula archivos .wav del NAS con RegistroLlamada por fecha/hora y numero de origen."""
+    if not nas_audio_configurado():
+        return 0
+
+    days = lookback_days if lookback_days is not None else getattr(settings, 'NAS_SYNC_LOOKBACK_DAYS', 7)
+    cutoff_date = None if full or days <= 0 else (timezone.localdate() - timedelta(days=days))
+    allowed_months = _meses_incluidos(cutoff_date)
+
+    local_path = getattr(settings, 'NAS_AUDIO_LOCAL_PATH', '')
+    if local_path:
+        por_mes = _listar_audios_locales(local_path, allowed_months)
+    else:
+        por_mes = _listar_audios_sftp(
+            host=settings.NAS_SFTP_HOST,
+            port=settings.NAS_SFTP_PORT,
+            user=settings.NAS_SFTP_USER,
+            password=settings.NAS_SFTP_PASSWORD,
+            remote_dir=settings.NAS_SFTP_AUDIO_PATH,
+            allowed_months=allowed_months,
+        )
+
+    total_vinculados = 0
+    for ym, rel_paths in sorted(por_mes.items()):
+        year_int, month_int = map(int, ym.split('-'))
+        registros = list(
+            RegistroLlamada.objects.filter(
+                inicio__year=year_int,
+                inicio__month=month_int,
+                archivo_audio='',
+            ).only('id', 'numero_origen', 'numero_destino', 'inicio', 'finalizacion', 'archivo_audio')
+        )
+        if not registros:
+            continue
+
+        por_origen = {}
+        for reg in registros:
+            src = (reg.numero_origen or '').strip()
+            if src:
+                por_origen.setdefault(src, []).append(reg)
+
+        actualizados = []
+        usados = set()
+        for rel_path in rel_paths:
+            fname = posixpath.basename(rel_path)
+            match = AUDIO_FILE_RE.match(fname)
+            if not match:
+                continue
+            ts = int(match.group(1))
+            src = match.group(2).strip()
+            dst = match.group(3).strip()
+
+            candidatos = por_origen.get(src)
+            if not candidatos:
+                continue
+
+            mejor = None
+            mejor_diff = None
+            for reg in candidatos:
+                if reg.id in usados:
+                    continue
+                start_ts = int(reg.inicio.timestamp())
+                end_ts = int(reg.finalizacion.timestamp()) if reg.finalizacion else (start_ts + 120)
+                if not (start_ts - 15 <= ts <= max(end_ts, start_ts + 120) + 15):
+                    continue
+                diff = abs(ts - start_ts)
+                if reg.numero_destino and dst and reg.numero_destino.strip() != dst:
+                    diff += 30
+                if mejor is None or diff < mejor_diff:
+                    mejor = reg
+                    mejor_diff = diff
+
+            if mejor is not None:
+                mejor.archivo_audio = rel_path
+                actualizados.append(mejor)
+                usados.add(mejor.id)
+
+        if actualizados:
+            RegistroLlamada.objects.bulk_update(actualizados, ['archivo_audio'], batch_size=500)
+            total_vinculados += len(actualizados)
+
+    return total_vinculados
+
+
+def abrir_audio_nas(rel_path):
+    """Abre un archivo .wav desde el NAS (local o SFTP) y devuelve (size, handle, closer)."""
+    rel_clean = posixpath.normpath(rel_path.replace('\\', '/')).lstrip('/')
+    if not rel_clean or rel_clean.startswith('..') or '/../' in f'/{rel_clean}/':
+        raise ValueError('Ruta de audio invalida.')
+    if not rel_clean.lower().endswith('.wav'):
+        raise ValueError('Formato de audio no permitido.')
+
+    local_root = getattr(settings, 'NAS_AUDIO_LOCAL_PATH', '')
+    if local_root:
+        full_path = os.path.abspath(os.path.join(local_root, *rel_clean.split('/')))
+        root_abs = os.path.abspath(local_root)
+        if not full_path.startswith(root_abs + os.sep):
+            raise ValueError('Ruta fuera del directorio de audios.')
+        size = os.path.getsize(full_path)
+        fh = open(full_path, 'rb')
+        return size, fh, fh.close
+
+    if not (getattr(settings, 'NAS_SFTP_HOST', '') and getattr(settings, 'NAS_SFTP_AUDIO_PATH', '')):
+        raise FileNotFoundError('Origen de audios NAS no configurado.')
+
+    import paramiko
+
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.connect(
+        hostname=settings.NAS_SFTP_HOST,
+        port=settings.NAS_SFTP_PORT,
+        username=settings.NAS_SFTP_USER,
+        password=settings.NAS_SFTP_PASSWORD,
+        timeout=15,
+        banner_timeout=15,
+    )
+    sftp = ssh.open_sftp()
+    remote_path = posixpath.join(settings.NAS_SFTP_AUDIO_PATH, rel_clean)
+    try:
+        stat = sftp.stat(remote_path)
+        fh = sftp.open(remote_path, 'rb')
+    except Exception:
+        sftp.close()
+        ssh.close()
+        raise
+
+    def closer():
+        try:
+            fh.close()
+        finally:
+            try:
+                sftp.close()
+            finally:
+                ssh.close()
+
+    return stat.st_size, fh, closer
+
+
 def sincronizar_desde_nas(full=False, lookback_days=None, origen='automatica'):
     if not nas_configurado():
         raise RuntimeError('No hay origen NAS configurado (NAS_CDR_LOCAL_PATH o NAS_SFTP_HOST/NAS_SFTP_CDR_PATH).')
@@ -316,12 +549,20 @@ def sincronizar_desde_nas(full=False, lookback_days=None, origen='automatica'):
                 if res['errores']:
                     errores_lista.extend(f'{nombre_archivo}: {e}' for e in res['errores'][:5])
 
+            audios_vinculados = 0
+            if nas_audio_configurado():
+                audios_vinculados = sincronizar_audios_nas(full=full, lookback_days=lookback_days)
+
             sync_log.estado = SincronizacionNAS.Estado.OK
             sync_log.archivos_procesados = archivos
             sync_log.registros_creados = creados
             sync_log.registros_duplicados = duplicados
             sync_log.errores = len(errores_lista)
-            resumen = f'Fuente: {fuente_desc}. Ventana: {"completa" if cutoff_date is None else f"desde {cutoff_date}"}.'
+            resumen = (
+                f'Fuente: {fuente_desc}. '
+                f'Ventana: {"completa" if cutoff_date is None else f"desde {cutoff_date}"}. '
+                f'Audios vinculados: {audios_vinculados}.'
+            )
             if errores_lista:
                 resumen += '\n' + '\n'.join(errores_lista[:20])
             sync_log.detalle = resumen
