@@ -1,4 +1,5 @@
 {% extends 'core/base.html' %}
+{% load static %}
 
 {% block title %}Ingresar | Linea 102{% endblock %}
 
@@ -10,7 +11,9 @@
 <section class="panel auth-panel">
     <div class="login-card-header">
         <div class="brand">
-            <span class="brand-mark">102</span>
+            <span class="brand-mark">
+                <img class="brand-logo" src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
+            </span>
             <span class="brand-text">
                 <span class="brand-title">Linea 102</span>
                 <span class="brand-subtitle">Panel de llamadas</span>

@@ -1,9 +1,10 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Linea 102{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{% static 'core/img/logo102.png' %}">
     <style>
         body {
             margin: 0;
@@ -38,15 +39,19 @@
         .brand-mark {
             align-items: center;
             background: #fff;
-            border-radius: 8px;
-            color: #16324f;
+            border-radius: 10px;
             display: inline-flex;
-            font-size: 18px;
-            font-weight: 900;
-            height: 38px;
+            height: 44px;
             justify-content: center;
-            line-height: 1;
-            width: 46px;
+            padding: 4px 7px;
+            box-sizing: border-box;
+        }
+
+        .brand-logo {
+            display: block;
+            height: 100%;
+            object-fit: contain;
+            width: auto;
         }
 
         .brand-text {
@@ -768,7 +773,9 @@
     {% block header %}
         <header>
             <a class="brand" href="{% url 'llamadas:stats' %}">
-                <span class="brand-mark">102</span>
+                <span class="brand-mark">
+                    <img class="brand-logo" src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
+                </span>
                 <span class="brand-text">
                     <span class="brand-title">Linea 102</span>
                     <span class="brand-subtitle">Panel de llamadas</span>
