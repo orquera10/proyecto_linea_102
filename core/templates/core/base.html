@@ -9,30 +9,38 @@
         body {
             margin: 0;
             min-height: 100vh;
-            font-family: Arial, sans-serif;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
             background: #f4f6f8;
             color: #1f2933;
         }
 
         header {
-            background: #16324f;
-            color: #fff;
-            padding: 16px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            background: rgb(255 255 255 / 92%);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+            position: sticky;
+            top: 0;
+            z-index: 40;
         }
 
-        header a,
-        header button {
-            color: #fff;
+        .navbar-inner {
+            align-items: center;
+            display: flex;
+            gap: 16px;
+            justify-content: space-between;
+            margin: 0 auto;
+            min-height: 68px;
+            padding: 8px 0;
+            width: min(960px, calc(100% - 32px));
         }
 
         .brand {
             align-items: center;
-            color: #fff;
+            color: #0f172a;
             display: inline-flex;
-            gap: 10px;
+            gap: 12px;
             text-decoration: none;
         }
 
@@ -40,7 +48,7 @@
             align-items: center;
             background: transparent;
             display: inline-flex;
-            height: 48px;
+            height: 46px;
             justify-content: center;
             padding: 0;
         }
@@ -52,6 +60,13 @@
             width: auto;
         }
 
+        .brand-divider {
+            background: #cbd5e1;
+            display: inline-block;
+            height: 24px;
+            width: 1px;
+        }
+
         .brand-text {
             display: flex;
             flex-direction: column;
@@ -59,31 +74,79 @@
         }
 
         .brand-subtitle {
-            color: #eaf2fa;
-            font-size: 15px;
+            color: #334155;
+            font-size: 14px;
             font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .login-card-header .brand-subtitle {
+            color: #eaf2fa;
+        }
+
+        .login-card-header .brand-divider {
+            background: rgb(255 255 255 / 28%);
         }
 
         nav {
-            display: flex;
-            gap: 14px;
             align-items: center;
+            display: flex;
             flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .nav-link {
+            align-items: center;
+            border-radius: 999px;
+            color: #475569;
+            display: inline-flex;
+            font-size: 14px;
+            font-weight: 600;
+            gap: 7px;
+            padding: 8px 14px;
+            text-decoration: none;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .nav-link:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .nav-link.is-active {
+            background: #e8f1fb;
+            color: #0b6bcb;
+        }
+
+        .nav-icon {
+            display: block;
+            flex: 0 0 auto;
+            height: 16px;
+            width: 16px;
         }
 
         .user-menu {
+            margin-left: 6px;
             position: relative;
         }
 
         .user-menu summary {
             align-items: center;
-            border: 1px solid rgb(255 255 255 / 28%);
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
             border-radius: 999px;
+            color: #0f172a;
             cursor: pointer;
             display: flex;
             gap: 8px;
             list-style: none;
-            padding: 6px 10px 6px 6px;
+            padding: 4px 12px 4px 4px;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .user-menu summary:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
         }
 
         .user-menu summary::-webkit-details-marker {
@@ -92,68 +155,99 @@
 
         .user-avatar {
             align-items: center;
-            background: #d8e6f3;
+            background: linear-gradient(135deg, #16324f, #0b6bcb);
             border-radius: 50%;
-            color: #16324f;
+            color: #fff;
             display: inline-flex;
             font-size: 13px;
-            font-weight: 900;
-            height: 28px;
+            font-weight: 800;
+            height: 30px;
             justify-content: center;
             text-transform: uppercase;
-            width: 28px;
+            width: 30px;
         }
 
         .user-name {
-            font-weight: 700;
+            font-size: 14px;
+            font-weight: 600;
         }
 
         .user-caret {
-            color: #d8e6f3;
-            font-size: 12px;
+            color: #64748b;
+            display: inline-flex;
+            transition: transform 0.18s ease;
+        }
+
+        .user-menu[open] .user-caret {
+            transform: rotate(180deg);
         }
 
         .user-menu-panel {
             background: #fff;
-            border: 1px solid #d8dee6;
-            border-radius: 8px;
-            box-shadow: 0 14px 30px rgb(15 23 42 / 18%);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            box-shadow: 0 16px 36px rgb(15 23 42 / 14%);
             color: #1f2933;
             min-width: 190px;
-            padding: 8px;
+            padding: 6px;
             position: absolute;
             right: 0;
             top: calc(100% + 8px);
-            z-index: 10;
+            z-index: 50;
         }
 
         .user-menu-panel a,
         .user-menu-panel button,
         .user-menu-panel span {
+            border-radius: 8px;
             box-sizing: border-box;
             color: #1f2933;
             display: block;
-            padding: 9px 10px;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 9px 12px;
             text-align: left;
             text-decoration: none;
+            transition: background 0.15s ease, color 0.15s ease;
             width: 100%;
         }
 
+        .user-menu-panel a:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
         .user-menu-panel .menu-muted {
-            color: #52616f;
+            color: #64748b;
             font-size: 13px;
         }
 
         .user-menu-panel form {
-            margin: 0;
+            border-top: 1px solid #f1f5f9;
+            margin: 4px 0 0;
+            padding-top: 4px;
         }
 
         .user-menu-panel button {
             background: transparent;
             border: 0;
+            color: #b42318;
             cursor: pointer;
             font: inherit;
+            font-size: 14px;
+            font-weight: 600;
             margin: 0;
+        }
+
+        .user-menu-panel button:hover {
+            background: #fef2f2;
+        }
+
+        @media (max-width: 640px) {
+            .brand-divider,
+            .brand-subtitle {
+                display: none;
+            }
         }
 
         main {
@@ -765,42 +859,69 @@
 <body>
     {% block header %}
         <header>
-            <a class="brand" href="{% url 'llamadas:stats' %}">
-                <span class="brand-mark">
-                    <img class="brand-logo" src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
-                </span>
-                <span class="brand-text">
-                    <span class="brand-subtitle">Panel de llamadas</span>
-                </span>
-            </a>
-            <nav>
-                {% if user.is_authenticated %}
-                    <a href="{% url 'llamadas:stats' %}">Estadisticas</a>
-                    {% if user.is_staff %}
-                        <a href="{% url 'llamadas:sync_logs' %}">Sincronizaciones</a>
+            <div class="navbar-inner">
+                <a class="brand" href="{% url 'llamadas:stats' %}">
+                    <span class="brand-mark">
+                        <img class="brand-logo" src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
+                    </span>
+                    <span class="brand-divider" aria-hidden="true"></span>
+                    <span class="brand-text">
+                        <span class="brand-subtitle">Panel de llamadas</span>
+                    </span>
+                </a>
+                <nav aria-label="Navegacion principal">
+                    {% if user.is_authenticated %}
+                        <a
+                            class="nav-link {% if request.resolver_match.url_name == 'stats' %}is-active{% endif %}"
+                            href="{% url 'llamadas:stats' %}"
+                        >
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="18" y1="20" x2="18" y2="10"/>
+                                <line x1="12" y1="20" x2="12" y2="4"/>
+                                <line x1="6" y1="20" x2="6" y2="14"/>
+                            </svg>
+                            <span>Estadisticas</span>
+                        </a>
+                        {% if user.is_staff %}
+                            <a
+                                class="nav-link {% if request.resolver_match.url_name == 'sync_logs' %}is-active{% endif %}"
+                                href="{% url 'llamadas:sync_logs' %}"
+                            >
+                                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="23 4 23 10 17 10"/>
+                                    <polyline points="1 20 1 14 7 14"/>
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                                </svg>
+                                <span>Sincronizaciones</span>
+                            </a>
+                        {% endif %}
+                        <details class="user-menu">
+                            <summary>
+                                <span class="user-avatar">{{ user.username|first }}</span>
+                                <span class="user-name">{{ user.username }}</span>
+                                <span class="user-caret" aria-hidden="true">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="6 9 12 15 18 9"/>
+                                    </svg>
+                                </span>
+                            </summary>
+                            <div class="user-menu-panel">
+                                {% if user.is_staff %}
+                                    <a href="{% url 'admin:index' %}">Administracion</a>
+                                {% else %}
+                                    <span class="menu-muted">Perfil</span>
+                                {% endif %}
+                                <form action="{% url 'logout' %}" method="post">
+                                    {% csrf_token %}
+                                    <button type="submit">Cerrar sesion</button>
+                                </form>
+                            </div>
+                        </details>
+                    {% else %}
+                        <a class="nav-link is-active" href="{% url 'login' %}">Ingresar</a>
                     {% endif %}
-                    <details class="user-menu">
-                        <summary>
-                            <span class="user-avatar">{{ user.username|first }}</span>
-                            <span class="user-name">{{ user.username }}</span>
-                            <span class="user-caret">v</span>
-                        </summary>
-                        <div class="user-menu-panel">
-                            {% if user.is_staff %}
-                                <a href="{% url 'admin:index' %}">Perfil</a>
-                            {% else %}
-                                <span class="menu-muted">Perfil</span>
-                            {% endif %}
-                            <form action="{% url 'logout' %}" method="post">
-                                {% csrf_token %}
-                                <button type="submit">Cerrar sesion</button>
-                            </form>
-                        </div>
-                    </details>
-                {% else %}
-                    <a href="{% url 'login' %}">Ingresar</a>
-                {% endif %}
-            </nav>
+                </nav>
+            </div>
         </header>
     {% endblock %}
     <main class="{% block main_class %}{% endblock %}">
