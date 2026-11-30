@@ -164,8 +164,13 @@
                                         type="button"
                                         class="audio-play-btn"
                                         data-audio-url="{% url 'llamadas:audio' registro.id %}"
+                                        title="Escuchar grabacion"
+                                        aria-label="Escuchar grabacion"
                                     >
-                                        Escuchar
+                                        <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+                                        </svg>
+                                        <span>Escuchar</span>
                                     </button>
                                 {% else %}
                                     <span class="muted">-</span>

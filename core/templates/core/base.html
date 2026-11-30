@@ -348,12 +348,26 @@
         }
 
         .audio-play-btn {
+            align-items: center;
             background: #16324f;
             border-radius: 999px;
+            display: inline-flex;
             font-size: 13px;
+            gap: 6px;
             margin-top: 0;
             padding: 5px 12px;
             white-space: nowrap;
+        }
+
+        .audio-play-btn:hover {
+            background: #0b6bcb;
+        }
+
+        .audio-play-icon {
+            display: block;
+            flex: 0 0 auto;
+            height: 14px;
+            width: 14px;
         }
 
         .audio-inline-player {
