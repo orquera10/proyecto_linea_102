@@ -159,7 +159,7 @@
         }
 
         main {
-            width: min(920px, calc(100% - 32px));
+            width: min(1140px, calc(100% - 32px));
             margin: 40px auto;
         }
 
@@ -353,8 +353,9 @@
             border: 1px solid #d8dee6;
             border-radius: 999px;
             display: inline-flex;
-            gap: 8px;
-            padding: 4px 10px 4px 4px;
+            gap: 6px;
+            max-width: 100%;
+            padding: 3px 8px 3px 3px;
             user-select: none;
         }
 
@@ -371,7 +372,7 @@
         .audio-controls-extra {
             align-items: center;
             display: inline-flex;
-            gap: 8px;
+            gap: 6px;
         }
 
         .audio-play-btn {
@@ -381,12 +382,12 @@
             color: #fff;
             display: inline-flex;
             flex: 0 0 auto;
-            height: 30px;
+            height: 28px;
             justify-content: center;
             margin-top: 0;
             padding: 0;
             transition: background 0.15s ease, transform 0.15s ease;
-            width: 30px;
+            width: 28px;
         }
 
         .audio-play-btn:hover {
@@ -400,16 +401,16 @@
 
         .audio-play-icon {
             display: block;
-            height: 14px;
-            width: 14px;
+            height: 13px;
+            width: 13px;
         }
 
         .audio-wave {
             align-items: flex-end;
             display: inline-flex;
             gap: 2px;
-            height: 14px;
-            width: 12px;
+            height: 13px;
+            width: 11px;
         }
 
         .audio-wave span {
@@ -418,7 +419,7 @@
             display: block;
             height: 4px;
             opacity: 0.35;
-            width: 3px;
+            width: 2.5px;
         }
 
         .audio-player.is-playing .audio-wave span {
@@ -439,7 +440,7 @@
                 height: 4px;
             }
             50% {
-                height: 14px;
+                height: 13px;
             }
         }
 
@@ -450,12 +451,12 @@
             height: 4px;
             margin: 0;
             padding: 0;
-            width: 84px;
+            width: 68px;
         }
 
         .audio-time {
             color: #52616f;
-            font-size: 12px;
+            font-size: 11px;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
         }
@@ -546,6 +547,17 @@
         .records-panel {
             margin-top: 20px;
             overflow-x: auto;
+        }
+
+        .records-panel .table th,
+        .records-panel .table td {
+            padding: 9px 8px;
+            vertical-align: middle;
+        }
+
+        .records-panel .table th:last-child,
+        .records-panel .table td:last-child {
+            min-width: 195px;
         }
 
         .type-chart {
