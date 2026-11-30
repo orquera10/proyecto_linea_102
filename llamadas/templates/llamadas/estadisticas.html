@@ -160,18 +160,37 @@
                             <td><span class="badge status-badge" style="background: {{ registro.efectiva_color }};">{{ registro.efectiva }}</span></td>
                             <td>
                                 {% if registro.tiene_audio %}
-                                    <button
-                                        type="button"
-                                        class="audio-play-btn"
+                                    <div
+                                        class="audio-player"
                                         data-audio-url="{% url 'llamadas:audio' registro.id %}"
-                                        title="Escuchar grabacion"
-                                        aria-label="Escuchar grabacion"
+                                        oncontextmenu="return false;"
                                     >
-                                        <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
-                                        </svg>
-                                        <span>Escuchar</span>
-                                    </button>
+                                        <button
+                                            type="button"
+                                            class="audio-play-btn"
+                                            title="Reproducir grabacion"
+                                            aria-label="Reproducir grabacion"
+                                        >
+                                            <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+                                            </svg>
+                                        </button>
+                                        <div class="audio-controls-extra">
+                                            <span class="audio-wave" aria-hidden="true">
+                                                <span></span><span></span><span></span>
+                                            </span>
+                                            <input
+                                                type="range"
+                                                class="audio-seek"
+                                                min="0"
+                                                max="100"
+                                                value="0"
+                                                step="0.1"
+                                                aria-label="Progreso de reproduccion"
+                                            >
+                                            <span class="audio-time">0:00 / 0:00</span>
+                                        </div>
+                                    </div>
                                 {% else %}
                                     <span class="muted">-</span>
                                 {% endif %}
@@ -195,20 +214,85 @@
         });
     });
 
-    document.querySelectorAll('.audio-play-btn').forEach((btn) => {
+    const PLAY_SVG = '<svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>';
+    const PAUSE_SVG = '<svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+
+    function formatAudioTime(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+        const total = Math.floor(seconds);
+        const mins = Math.floor(total / 60);
+        const secs = total % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    let activeAudio = null;
+    let activePlayer = null;
+
+    function setPlayerState(player, playing) {
+        const btn = player.querySelector('.audio-play-btn');
+        player.classList.toggle('is-playing', playing);
+        btn.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
+        btn.title = playing ? 'Pausar grabacion' : 'Reproducir grabacion';
+        btn.setAttribute('aria-label', btn.title);
+    }
+
+    document.querySelectorAll('.audio-player').forEach((player) => {
+        const btn = player.querySelector('.audio-play-btn');
+        const seek = player.querySelector('.audio-seek');
+        const timeEl = player.querySelector('.audio-time');
+        let audio = null;
+
+        function updateTime() {
+            if (!audio) return;
+            const cur = audio.currentTime || 0;
+            const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+            timeEl.textContent = `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`;
+            if (dur > 0) {
+                seek.value = (cur / dur) * 100;
+            }
+        }
+
         btn.addEventListener('click', () => {
-            document.querySelectorAll('audio.audio-inline-player').forEach((other) => {
-                other.pause();
-            });
-            const audio = document.createElement('audio');
-            audio.className = 'audio-inline-player';
-            audio.controls = true;
-            audio.autoplay = true;
-            audio.preload = 'none';
-            audio.setAttribute('controlsList', 'nodownload noplaybackrate');
-            audio.addEventListener('contextmenu', (ev) => ev.preventDefault());
-            audio.src = btn.dataset.audioUrl;
-            btn.replaceWith(audio);
+            if (!audio) {
+                audio = new Audio(player.dataset.audioUrl);
+                audio.preload = 'metadata';
+                player.classList.add('is-loaded');
+                timeEl.textContent = '...';
+
+                audio.addEventListener('loadedmetadata', updateTime);
+                audio.addEventListener('timeupdate', updateTime);
+                audio.addEventListener('play', () => setPlayerState(player, true));
+                audio.addEventListener('pause', () => setPlayerState(player, false));
+                audio.addEventListener('ended', () => {
+                    setPlayerState(player, false);
+                    seek.value = 0;
+                    updateTime();
+                });
+                audio.addEventListener('error', () => {
+                    setPlayerState(player, false);
+                    timeEl.textContent = 'Error';
+                });
+            }
+
+            if (activeAudio && activeAudio !== audio) {
+                activeAudio.pause();
+                if (activePlayer) setPlayerState(activePlayer, false);
+            }
+
+            if (audio.paused) {
+                activeAudio = audio;
+                activePlayer = player;
+                audio.play().catch(() => setPlayerState(player, false));
+            } else {
+                audio.pause();
+            }
+        });
+
+        seek.addEventListener('input', () => {
+            if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+                audio.currentTime = (parseFloat(seek.value) / 100) * audio.duration;
+                updateTime();
+            }
         });
     });
 </script>

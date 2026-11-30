@@ -347,34 +347,117 @@
             color: #fff;
         }
 
+        .audio-player {
+            align-items: center;
+            background: #f4f7fb;
+            border: 1px solid #d8dee6;
+            border-radius: 999px;
+            display: inline-flex;
+            gap: 8px;
+            padding: 4px 10px 4px 4px;
+            user-select: none;
+        }
+
+        .audio-player:not(.is-loaded) {
+            background: transparent;
+            border-color: transparent;
+            padding: 0;
+        }
+
+        .audio-player:not(.is-loaded) .audio-controls-extra {
+            display: none;
+        }
+
+        .audio-controls-extra {
+            align-items: center;
+            display: inline-flex;
+            gap: 8px;
+        }
+
         .audio-play-btn {
             align-items: center;
             background: #16324f;
-            border-radius: 999px;
+            border-radius: 50%;
+            color: #fff;
             display: inline-flex;
-            font-size: 13px;
-            gap: 6px;
+            flex: 0 0 auto;
+            height: 30px;
+            justify-content: center;
             margin-top: 0;
-            padding: 5px 12px;
-            white-space: nowrap;
+            padding: 0;
+            transition: background 0.15s ease, transform 0.15s ease;
+            width: 30px;
         }
 
         .audio-play-btn:hover {
+            background: #0b6bcb;
+            transform: scale(1.05);
+        }
+
+        .audio-player.is-playing .audio-play-btn {
             background: #0b6bcb;
         }
 
         .audio-play-icon {
             display: block;
-            flex: 0 0 auto;
             height: 14px;
             width: 14px;
         }
 
-        .audio-inline-player {
+        .audio-wave {
+            align-items: flex-end;
+            display: inline-flex;
+            gap: 2px;
+            height: 14px;
+            width: 12px;
+        }
+
+        .audio-wave span {
+            background: #0b6bcb;
+            border-radius: 2px;
             display: block;
-            height: 32px;
-            max-width: 220px;
-            width: 220px;
+            height: 4px;
+            opacity: 0.35;
+            width: 3px;
+        }
+
+        .audio-player.is-playing .audio-wave span {
+            animation: audioWave 0.9s ease-in-out infinite;
+            opacity: 1;
+        }
+
+        .audio-player.is-playing .audio-wave span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .audio-player.is-playing .audio-wave span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes audioWave {
+            0%, 100% {
+                height: 4px;
+            }
+            50% {
+                height: 14px;
+            }
+        }
+
+        .audio-seek {
+            accent-color: #0b6bcb;
+            border: 0;
+            cursor: pointer;
+            height: 4px;
+            margin: 0;
+            padding: 0;
+            width: 84px;
+        }
+
+        .audio-time {
+            color: #52616f;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
         }
 
         .field-grid {
