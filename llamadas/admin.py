@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
 
 
 @admin.register(InformeLlamada)
@@ -59,3 +59,18 @@ class SincronizacionNASAdmin(admin.ModelAdmin):
         'errores',
         'detalle',
     )
+
+
+@admin.register(EventoWhatsApp)
+class EventoWhatsAppAdmin(admin.ModelAdmin):
+    list_display = (
+        'fecha_hora',
+        'tipo',
+        'direccion',
+        'telefono',
+        'estado',
+        'es_video',
+    )
+    list_filter = ('tipo', 'direccion', 'estado', 'es_video', 'fecha_hora')
+    search_fields = ('telefono', 'id_evento')
+    readonly_fields = ('creado',)

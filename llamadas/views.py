@@ -1,22 +1,34 @@
 import calendar
+import hmac
+import json
 import re
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import ExtractHour
-from django.http import Http404, StreamingHttpResponse
+from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.urls import reverse_lazy
 from django.views import View
+from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from .forms import ImportarLlamadasForm, InformeLlamadaForm
-from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
 from .sync import abrir_audio_nas, importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
+from .whatsapp import (
+    desconectar_instancia,
+    evolution_configurado,
+    obtener_estado_instancia,
+    procesar_webhook_evolution,
+    solicitar_qr_instancia,
+)
 
 
 MESES = [
@@ -39,6 +51,23 @@ ESTADO_COLORES = {
     RegistroLlamada.Estado.NO_ANSWER: '#d99a00',
     RegistroLlamada.Estado.FAILED: '#b42318',
     RegistroLlamada.Estado.BUSY: '#0b6bcb',
+}
+
+WA_TIPO_COLORES = {
+    EventoWhatsApp.Tipo.LLAMADA: '#17633a',
+    EventoWhatsApp.Tipo.MENSAJE: '#0b6bcb',
+    EventoWhatsApp.Tipo.AUDIO: '#7c3aed',
+    EventoWhatsApp.Tipo.IMAGEN: '#d97706',
+    EventoWhatsApp.Tipo.DOCUMENTO: '#0f766e',
+    EventoWhatsApp.Tipo.OTRO: '#64748b',
+}
+
+WA_ESTADO_COLORES = {
+    EventoWhatsApp.Estado.ATENDIDA: '#17633a',
+    EventoWhatsApp.Estado.RECIBIDA: '#0b6bcb',
+    EventoWhatsApp.Estado.ENVIADO: '#0f766e',
+    EventoWhatsApp.Estado.PERDIDA: '#d99a00',
+    EventoWhatsApp.Estado.RECHAZADA: '#b42318',
 }
 
 EXTENSIONES_OPERADORES = {
@@ -147,8 +176,141 @@ class InformeLlamadaUpdateView(LoginRequiredMixin, UpdateView):
 class EstadisticasLlamadasView(LoginRequiredMixin, View):
     template_name = 'llamadas/estadisticas.html'
 
+    def _build_hourly_series(self, counts_by_hour):
+        serie = [
+            {'label': f'{hour:02d}:00', 'total': counts_by_hour.get(hour, 0)}
+            for hour in range(24)
+        ]
+        max_serie = max([item['total'] for item in serie] or [0])
+        chart_width = 720
+        padding_x = 34
+        top = 20
+        bottom = 178
+        plot_width = chart_width - (padding_x * 2)
+        divisor = max(len(serie) - 1, 1)
+        points = []
+        for index, item in enumerate(serie):
+            item['bar_height'] = int((item['total'] / max_serie) * 100) if max_serie else 0
+            x = padding_x + (index * plot_width / divisor)
+            y = bottom if not max_serie else bottom - ((item['total'] / max_serie) * (bottom - top))
+            item['point_x'] = f'{x:.2f}'
+            item['point_y'] = f'{y:.2f}'
+            item['label_y'] = f'{max(y - 10, 12):.2f}'
+            points.append(f'{item["point_x"]},{item["point_y"]}')
+        line_points = ' '.join(points)
+        line_area_points = f'{padding_x},{bottom} {line_points} {chart_width - padding_x},{bottom}' if points else ''
+        return serie, line_points, line_area_points
+
+    def _get_whatsapp_context(self, request, today, year, month, day, selected_month_days):
+        queryset = EventoWhatsApp.objects.all()
+        if year:
+            queryset = queryset.filter(fecha_hora__year=year)
+        if month:
+            queryset = queryset.filter(fecha_hora__month=month)
+        if day:
+            queryset = queryset.filter(fecha_hora__day=day)
+
+        total = queryset.count()
+        conteos_por_tipo = {
+            row['tipo']: row['total']
+            for row in queryset.values('tipo').annotate(total=Count('id'))
+        }
+        llamadas_qs = queryset.filter(tipo=EventoWhatsApp.Tipo.LLAMADA)
+        total_llamadas = llamadas_qs.count()
+        llamadas_atendidas = llamadas_qs.filter(estado=EventoWhatsApp.Estado.ATENDIDA).count()
+        llamadas_perdidas = llamadas_qs.filter(
+            estado__in=[EventoWhatsApp.Estado.PERDIDA, EventoWhatsApp.Estado.RECHAZADA]
+        ).count()
+        mensajes_entrantes = queryset.filter(
+            direccion=EventoWhatsApp.Direccion.ENTRANTE,
+        ).exclude(tipo=EventoWhatsApp.Tipo.LLAMADA).count()
+        respuestas_enviadas = queryset.filter(
+            direccion=EventoWhatsApp.Direccion.SALIENTE,
+        ).count()
+
+        tipos_wa = []
+        for value, label in EventoWhatsApp.Tipo.choices:
+            count = conteos_por_tipo.get(value, 0)
+            tipos_wa.append(
+                {
+                    'value': value,
+                    'label': label,
+                    'count': count,
+                    'color': WA_TIPO_COLORES.get(value, '#0b6bcb'),
+                }
+            )
+        max_tipo = max([t['count'] for t in tipos_wa] or [0])
+        for t in tipos_wa:
+            t['bar_height'] = int((t['count'] / max_tipo) * 100) if max_tipo else 0
+
+        counts_by_hour = {
+            row['periodo']: row['total']
+            for row in queryset.annotate(periodo=ExtractHour('fecha_hora'))
+            .values('periodo')
+            .annotate(total=Count('id'))
+        }
+        serie, line_points, line_area_points = self._build_hourly_series(counts_by_hour)
+
+        years = (
+            EventoWhatsApp.objects.dates('fecha_hora', 'year', order='DESC')
+            if EventoWhatsApp.objects.exists()
+            else []
+        )
+        years = sorted({today.year, *[date.year for date in years]}, reverse=True)
+
+        paginator = Paginator(queryset.order_by('-fecha_hora'), 50)
+        page_obj = paginator.get_page(request.GET.get('page'))
+        filter_params = {'canal': 'whatsapp'}
+        if year:
+            filter_params['year'] = year
+        if month:
+            filter_params['month'] = month
+        if day:
+            filter_params['day'] = day
+
+        eventos_wa = [
+            {
+                'fecha_hora': ev.fecha_hora,
+                'tipo': f'{ev.get_tipo_display()} (Video)' if ev.es_video else ev.get_tipo_display(),
+                'tipo_color': WA_TIPO_COLORES.get(ev.tipo, '#0b6bcb'),
+                'direccion': ev.get_direccion_display(),
+                'telefono': ev.telefono or '-',
+                'estado': ev.get_estado_display(),
+                'estado_color': WA_ESTADO_COLORES.get(ev.estado, '#0b6bcb'),
+            }
+            for ev in page_obj.object_list
+        ]
+
+        return {
+            'canal': 'whatsapp',
+            'total': total,
+            'wa_total_llamadas': total_llamadas,
+            'wa_llamadas_atendidas': llamadas_atendidas,
+            'wa_llamadas_perdidas': llamadas_perdidas,
+            'wa_mensajes_entrantes': mensajes_entrantes,
+            'wa_respuestas_enviadas': respuestas_enviadas,
+            'estados': tipos_wa,
+            'serie': serie,
+            'serie_titulo': 'Actividad de WhatsApp por hora',
+            'line_points': line_points,
+            'line_area_points': line_area_points,
+            'years': years,
+            'months': MESES,
+            'days': selected_month_days,
+            'selected_year': year,
+            'selected_month': month,
+            'selected_day': day,
+            'eventos_wa': eventos_wa,
+            'page_obj': page_obj,
+            'filter_query': urlencode(filter_params),
+        }
+
     def get(self, request):
         today = timezone.localdate()
+        canal = request.GET.get('canal', 'central').strip().lower()
+        if canal not in {'central', 'whatsapp'}:
+            canal = 'central'
+
         year = parse_filter_int(request, 'year', 1, 9999)
         month = parse_filter_int(request, 'month', 1, 12)
         day = parse_filter_int(request, 'day', 1, 31)
@@ -156,6 +318,14 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
             year = today.year
         if not month:
             month = today.month
+
+        selected_month_days = range(1, 32)
+        if year and month:
+            selected_month_days = range(1, calendar.monthrange(year, month)[1] + 1)
+
+        if canal == 'whatsapp':
+            context = self._get_whatsapp_context(request, today, year, month, day, selected_month_days)
+            return render(request, self.template_name, context)
 
         queryset = RegistroLlamada.objects.all()
         if year:
@@ -204,10 +374,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
             .values('periodo')
             .annotate(total=Count('id'))
         }
-        serie = [
-            {'label': f'{hour:02d}:00', 'total': counts_by_hour.get(hour, 0)}
-            for hour in range(24)
-        ]
+        serie, line_points, line_area_points = self._build_hourly_series(counts_by_hour)
         serie_titulo = 'Llamadas por hora'
 
         max_estado = max([estado['count'] for estado in estados] or [0])
@@ -217,41 +384,16 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         for item in efectivas:
             item['bar_height'] = int((item['count'] / max_efectiva) * 100) if max_efectiva else 0
 
-        max_serie = max([item['total'] for item in serie] or [0])
-        for item in serie:
-            item['bar_height'] = int((item['total'] / max_serie) * 100) if max_serie else 0
-        line_points = ''
-        line_area_points = ''
-        chart_width = 720
-        padding_x = 34
-        top = 20
-        bottom = 178
-        plot_width = chart_width - (padding_x * 2)
-        divisor = max(len(serie) - 1, 1)
-        points = []
-        for index, item in enumerate(serie):
-            x = padding_x + (index * plot_width / divisor)
-            y = bottom if not max_serie else bottom - ((item['total'] / max_serie) * (bottom - top))
-            item['point_x'] = f'{x:.2f}'
-            item['point_y'] = f'{y:.2f}'
-            item['label_y'] = f'{max(y - 10, 12):.2f}'
-            points.append(f'{item["point_x"]},{item["point_y"]}')
-        line_points = ' '.join(points)
-        line_area_points = f'{padding_x},{bottom} {line_points} {chart_width - padding_x},{bottom}' if points else ''
-
         years = (
             RegistroLlamada.objects.dates('inicio', 'year', order='DESC')
             if RegistroLlamada.objects.exists()
             else []
         )
         years = sorted({today.year, *[date.year for date in years]}, reverse=True)
-        selected_month_days = range(1, 32)
-        if year and month:
-            selected_month_days = range(1, calendar.monthrange(year, month)[1] + 1)
         paginator = Paginator(queryset.order_by('-inicio'), 50)
         page_obj = paginator.get_page(request.GET.get('page'))
 
-        filter_params = {}
+        filter_params = {'canal': 'central'}
         if year:
             filter_params['year'] = year
         if month:
@@ -287,6 +429,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
             request,
             self.template_name,
             {
+                'canal': 'central',
                 'total': total,
                 'estados': estados,
                 'efectivas': efectivas,
@@ -375,6 +518,110 @@ class ReproducirAudioView(LoginRequiredMixin, View):
         response['X-Content-Type-Options'] = 'nosniff'
         response['Cache-Control'] = 'private, no-store'
         return response
+
+
+class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
+    template_name = 'llamadas/administracion.html'
+
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def handle_no_permission(self):
+        if self.request.user.is_authenticated:
+            messages.error(self.request, 'No tenes permiso para acceder a Administracion.')
+            return redirect('llamadas:stats')
+        return super().handle_no_permission()
+
+    def get(self, request):
+        tab = request.GET.get('tab', 'sync').strip().lower()
+        if tab not in {'sync', 'whatsapp'}:
+            tab = 'sync'
+
+        sync_qs = SincronizacionNAS.objects.all()
+        paginator = Paginator(sync_qs, 25)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        wa_estado = obtener_estado_instancia() if evolution_configurado() else {
+            'configured': False,
+            'connected': False,
+            'state': 'unconfigured',
+            'instance_name': getattr(settings, 'EVOLUTION_INSTANCE_NAME', 'linea102'),
+            'error': 'Evolution API no esta configurada.',
+        }
+
+        return render(
+            request,
+            self.template_name,
+            {
+                'tab': tab,
+                'sincronizaciones': page_obj.object_list,
+                'page_obj': page_obj,
+                'is_paginated': page_obj.paginator.num_pages > 1,
+                'total_registros': RegistroLlamada.objects.count(),
+                'total_syncs': sync_qs.count(),
+                'ultima_ok': SincronizacionNAS.objects.filter(
+                    estado=SincronizacionNAS.Estado.OK,
+                ).first(),
+                'total_errores': SincronizacionNAS.objects.filter(
+                    estado=SincronizacionNAS.Estado.ERROR,
+                ).count(),
+                'wa_estado': wa_estado,
+                'total_eventos_wa': EventoWhatsApp.objects.count(),
+                'total_llamadas_wa': EventoWhatsApp.objects.filter(
+                    tipo=EventoWhatsApp.Tipo.LLAMADA,
+                ).count(),
+            },
+        )
+
+
+class WhatsAppEstadoApiView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def get(self, request):
+        return JsonResponse(obtener_estado_instancia())
+
+
+class WhatsAppQRApiView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def get(self, request):
+        return JsonResponse(solicitar_qr_instancia())
+
+
+class WhatsAppDesconectarView(LoginRequiredMixin, UserPassesTestMixin, View):
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def post(self, request):
+        res = desconectar_instancia()
+        if res.get('error'):
+            messages.error(request, f'No se pudo desconectar WhatsApp: {res["error"]}')
+        else:
+            messages.success(request, 'Instancia de WhatsApp desconectada.')
+        return redirect('/llamadas/administracion/?tab=whatsapp')
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class WhatsAppWebhookView(View):
+    def post(self, request):
+        expected = getattr(settings, 'WHATSAPP_WEBHOOK_TOKEN', '').strip()
+        if expected:
+            provided = (
+                request.META.get('HTTP_X_WEBHOOK_TOKEN', '').strip()
+                or request.GET.get('token', '').strip()
+            )
+            if not provided or not hmac.compare_digest(provided, expected):
+                return JsonResponse({'error': 'Token invalido'}, status=403)
+
+        try:
+            payload = json.loads(request.body.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'error': 'JSON invalido'}, status=400)
+
+        res = procesar_webhook_evolution(payload)
+        return JsonResponse({'ok': True, **res})
 
 
 class SincronizacionNASListView(LoginRequiredMixin, UserPassesTestMixin, ListView):

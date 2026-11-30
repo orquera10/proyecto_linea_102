@@ -107,3 +107,46 @@ class SincronizacionNAS(models.Model):
 
     def __str__(self):
         return f'{self.iniciada:%Y-%m-%d %H:%M} ({self.get_estado_display()}) +{self.registros_creados}'
+
+
+class EventoWhatsApp(models.Model):
+    class Tipo(models.TextChoices):
+        LLAMADA = 'llamada', 'Llamada'
+        MENSAJE = 'mensaje', 'Mensaje'
+        AUDIO = 'audio', 'Nota de voz'
+        IMAGEN = 'imagen', 'Imagen'
+        DOCUMENTO = 'documento', 'Documento'
+        OTRO = 'otro', 'Otro'
+
+    class Direccion(models.TextChoices):
+        ENTRANTE = 'entrante', 'Entrante'
+        SALIENTE = 'saliente', 'Saliente'
+
+    class Estado(models.TextChoices):
+        ATENDIDA = 'atendida', 'Atendida'
+        PERDIDA = 'perdida', 'Perdida'
+        RECHAZADA = 'rechazada', 'Rechazada'
+        RECIBIDA = 'recibida', 'Recibida'
+        ENVIADO = 'enviado', 'Enviado'
+
+    id_evento = models.CharField(max_length=120, unique=True)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices, default=Tipo.MENSAJE)
+    direccion = models.CharField(max_length=15, choices=Direccion.choices, default=Direccion.ENTRANTE)
+    telefono = models.CharField(max_length=60, blank=True)
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.RECIBIDA)
+    es_video = models.BooleanField(default=False)
+    fecha_hora = models.DateTimeField()
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-fecha_hora']
+        verbose_name = 'evento de WhatsApp'
+        verbose_name_plural = 'eventos de WhatsApp'
+        indexes = [
+            models.Index(fields=['fecha_hora']),
+            models.Index(fields=['tipo']),
+            models.Index(fields=['estado']),
+        ]
+
+    def __str__(self):
+        return f'{self.fecha_hora:%Y-%m-%d %H:%M} - {self.get_tipo_display()} ({self.telefono})'

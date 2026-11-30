@@ -1,0 +1,236 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Administracion | Linea 102{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="actions">
+        <div>
+            <h1>Administracion</h1>
+            <p class="muted">Monitoreo de sincronizaciones con el NAS y vinculacion de WhatsApp.</p>
+        </div>
+    </div>
+
+    <div class="admin-tabs" role="tablist">
+        <a
+            class="admin-tab {% if tab == 'sync' %}is-active{% endif %}"
+            href="{% url 'llamadas:admin_panel' %}?tab=sync"
+            role="tab"
+            aria-selected="{% if tab == 'sync' %}true{% else %}false{% endif %}"
+        >
+            Log de sincronizaciones
+        </a>
+        <a
+            class="admin-tab {% if tab == 'whatsapp' %}is-active{% endif %}"
+            href="{% url 'llamadas:admin_panel' %}?tab=whatsapp"
+            role="tab"
+            aria-selected="{% if tab == 'whatsapp' %}true{% else %}false{% endif %}"
+        >
+            WhatsApp (QR)
+        </a>
+    </div>
+
+    {% if tab == 'whatsapp' %}
+        <div class="summary-grid">
+            <div class="summary-item">
+                <strong id="wa-state-text">
+                    {% if wa_estado.connected %}
+                        Conectado
+                    {% elif not wa_estado.configured %}
+                        Sin configurar
+                    {% else %}
+                        Desconectado
+                    {% endif %}
+                </strong>
+                <span>Estado instancia ({{ wa_estado.instance_name }})</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ total_llamadas_wa }}</strong>
+                <span>Llamadas de WhatsApp registradas</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ total_eventos_wa }}</strong>
+                <span>Eventos totales de WhatsApp</span>
+            </div>
+        </div>
+
+        <section class="chart-panel">
+            <h2>Vincular telefono de Linea 102</h2>
+            <p class="muted">
+                Escanea el codigo QR desde el telefono de Linea 102 (WhatsApp &rarr; Dispositivos vinculados &rarr; Vincular un dispositivo).
+                Solo se registran metadatos de llamadas y consultas para estadisticas.
+            </p>
+
+            {% if wa_estado.error %}
+                <p class="errorlist">{{ wa_estado.error }}</p>
+            {% endif %}
+
+            <div class="wa-qr-box">
+                <div id="wa-qr-container" class="wa-qr-frame">
+                    {% if wa_estado.connected %}
+                        <span class="badge status-badge" style="background: #17633a; font-size: 14px; padding: 8px 14px;">
+                            WhatsApp vinculado y activo
+                        </span>
+                    {% else %}
+                        <span class="muted">Hace clic en "Generar QR" para vincular el telefono.</span>
+                    {% endif %}
+                </div>
+
+                <div class="wa-qr-actions">
+                    {% if wa_estado.configured %}
+                        <button type="button" id="wa-generate-qr-btn">
+                            {% if wa_estado.connected %}Verificar estado{% else %}Generar / Actualizar QR{% endif %}
+                        </button>
+                        {% if wa_estado.connected %}
+                            <form method="post" action="{% url 'llamadas:wa_disconnect' %}" style="margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" class="button-danger">Desconectar telefono</button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+
+        <script>
+            const qrBtn = document.getElementById('wa-generate-qr-btn');
+            const qrContainer = document.getElementById('wa-qr-container');
+            const stateText = document.getElementById('wa-state-text');
+            let pollTimer = null;
+
+            function stopPolling() {
+                if (pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+            }
+
+            async function checkStatus() {
+                try {
+                    const resp = await fetch("{% url 'llamadas:wa_status' %}");
+                    const data = await resp.json();
+                    if (data.connected) {
+                        stopPolling();
+                        stateText.textContent = 'Conectado';
+                        qrContainer.innerHTML = '<span class="badge status-badge" style="background: #17633a; font-size: 14px; padding: 8px 14px;">WhatsApp vinculado y activo</span>';
+                    }
+                } catch (_err) {
+                    // ignore transient errors while polling
+                }
+            }
+
+            if (qrBtn) {
+                qrBtn.addEventListener('click', async () => {
+                    stopPolling();
+                    qrBtn.disabled = true;
+                    qrContainer.innerHTML = '<span class="muted">Solicitando QR a Evolution API...</span>';
+                    try {
+                        const resp = await fetch("{% url 'llamadas:wa_qr' %}");
+                        const data = await resp.json();
+                        if (data.error) {
+                            qrContainer.innerHTML = `<span style="color:#b42318;">${data.error}</span>`;
+                        } else if (data.connected) {
+                            stateText.textContent = 'Conectado';
+                            qrContainer.innerHTML = '<span class="badge status-badge" style="background: #17633a; font-size: 14px; padding: 8px 14px;">WhatsApp vinculado y activo</span>';
+                        } else if (data.qr_base64) {
+                            const src = data.qr_base64.startsWith('data:')
+                                ? data.qr_base64
+                                : `data:image/png;base64,${data.qr_base64}`;
+                            qrContainer.innerHTML = `<img src="${src}" alt="Codigo QR de WhatsApp" class="wa-qr-img">`;
+                            stateText.textContent = 'Esperando escaneo';
+                            pollTimer = setInterval(checkStatus, 4000);
+                        } else {
+                            qrContainer.innerHTML = '<span class="muted">No se recibio QR todavia. Intenta de nuevo en unos segundos.</span>';
+                        }
+                    } catch (err) {
+                        qrContainer.innerHTML = '<span style="color:#b42318;">Error de conexion con el servidor.</span>';
+                    } finally {
+                        qrBtn.disabled = false;
+                    }
+                });
+            }
+        </script>
+    {% else %}
+        <div class="summary-grid">
+            <div class="summary-item">
+                <strong>{{ total_registros }}</strong>
+                <span>Total de llamadas en DB</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ total_syncs }}</strong>
+                <span>Ejecuciones registradas</span>
+            </div>
+            <div class="summary-item">
+                <strong>
+                    {% if ultima_ok and ultima_ok.finalizada %}
+                        {{ ultima_ok.finalizada|date:"d/m H:i" }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </strong>
+                <span>Ultima exitosa</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ total_errores }}</strong>
+                <span>Ejecuciones con error</span>
+            </div>
+        </div>
+
+        {% if sincronizaciones %}
+            <div class="records-panel">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Origen</th>
+                            <th>Estado</th>
+                            <th>Archivos</th>
+                            <th>Nuevos</th>
+                            <th>Omitidos</th>
+                            <th>Errores</th>
+                            <th>Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sync in sincronizaciones %}
+                            <tr>
+                                <td>{{ sync.iniciada|date:"d/m/Y H:i:s" }}</td>
+                                <td>{{ sync.origen }}</td>
+                                <td>
+                                    <span
+                                        class="badge status-badge"
+                                        style="background: {% if sync.estado == 'ok' %}#17633a{% else %}#b42318{% endif %};"
+                                    >
+                                        {{ sync.get_estado_display }}
+                                    </span>
+                                </td>
+                                <td>{{ sync.archivos_procesados }}</td>
+                                <td>{{ sync.registros_creados }}</td>
+                                <td>{{ sync.registros_duplicados }}</td>
+                                <td>{{ sync.errores }}</td>
+                                <td class="muted" style="font-size: 13px;">{{ sync.detalle|default:"-" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if is_paginated %}
+                <nav class="pagination-bar" aria-label="Paginacion de sincronizaciones">
+                    <span class="muted">Pagina {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                    <div class="pagination-actions">
+                        {% if page_obj.has_previous %}
+                            <a class="page-btn" href="?tab=sync&amp;page={{ page_obj.previous_page_number }}">&lsaquo; Anterior</a>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                            <a class="page-btn" href="?tab=sync&amp;page={{ page_obj.next_page_number }}">Siguiente &rsaquo;</a>
+                        {% endif %}
+                    </div>
+                </nav>
+            {% endif %}
+        {% else %}
+            <p class="muted">Todavia no hay sincronizaciones registradas.</p>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

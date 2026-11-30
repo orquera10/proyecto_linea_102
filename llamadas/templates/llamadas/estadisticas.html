@@ -6,11 +6,18 @@
 <section class="panel">
     <div class="actions">
         <div>
-            <h1>Estadisticas de llamadas</h1>
+            <h1>{% if canal == 'whatsapp' %}Estadisticas de WhatsApp{% else %}Estadisticas de llamadas{% endif %}</h1>
         </div>
     </div>
 
     <form id="stats-filter-form" method="get" class="filter-bar">
+        <p class="filter-field">
+            <label for="canal">Canal</label>
+            <select id="canal" name="canal">
+                <option value="central" {% if canal != 'whatsapp' %}selected{% endif %}>Central 102</option>
+                <option value="whatsapp" {% if canal == 'whatsapp' %}selected{% endif %}>WhatsApp</option>
+            </select>
+        </p>
         <p class="filter-field">
             <label for="year">Año</label>
             <select id="year" name="year">
@@ -43,6 +50,142 @@
         </p>
     </form>
 
+    {% if canal == 'whatsapp' %}
+        <div class="summary-grid">
+            <div class="summary-item">
+                <strong>{{ total }}</strong>
+                <span>Total de eventos</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ wa_total_llamadas }}</strong>
+                <span>Llamadas WhatsApp</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ wa_llamadas_atendidas }}</strong>
+                <span>Llamadas atendidas</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ wa_llamadas_perdidas }}</strong>
+                <span>Llamadas perdidas</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ wa_mensajes_entrantes }}</strong>
+                <span>Consultas entrantes</span>
+            </div>
+        </div>
+
+        <div class="chart-grid">
+            <section class="chart-panel">
+                <h2>Eventos de WhatsApp por tipo</h2>
+                {% if estados %}
+                    <div class="type-chart wa-type-chart">
+                        {% for estado in estados %}
+                            <div class="type-bar" aria-label="{{ estado.label }}: {{ estado.count }}">
+                                <strong class="type-value">{{ estado.count }}</strong>
+                                <div class="type-stage">
+                                    <div class="type-fill" style="height: {{ estado.bar_height }}%; background: {{ estado.color }};"></div>
+                                </div>
+                                <span class="type-label">{{ estado.label }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="muted">No hay eventos para mostrar.</p>
+                {% endif %}
+            </section>
+
+            <section class="chart-panel">
+                <h2>{{ serie_titulo }}</h2>
+                {% if serie %}
+                    <svg class="line-chart" viewBox="0 0 720 240" role="img" aria-label="{{ serie_titulo }}">
+                        <line class="line-chart-grid" x1="34" y1="178" x2="686" y2="178"></line>
+                        <line class="line-chart-grid" x1="34" y1="99" x2="686" y2="99"></line>
+                        <line class="line-chart-grid" x1="34" y1="20" x2="686" y2="20"></line>
+                        <polygon class="line-chart-area" points="{{ line_area_points }}"></polygon>
+                        <polyline class="line-chart-line" points="{{ line_points }}"></polyline>
+                        {% for item in serie %}
+                            <circle class="line-chart-point" cx="{{ item.point_x }}" cy="{{ item.point_y }}" r="4"></circle>
+                            {% if item.total %}
+                                <text class="line-chart-value" x="{{ item.point_x }}" y="{{ item.label_y }}" text-anchor="middle">{{ item.total }}</text>
+                            {% endif %}
+                            {% if forloop.counter0|divisibleby:2 %}
+                                <text class="line-chart-label" x="{{ item.point_x }}" y="214" text-anchor="middle">{{ item.label }}</text>
+                            {% endif %}
+                        {% endfor %}
+                    </svg>
+                {% else %}
+                    <p class="muted">No hay eventos para mostrar.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <section id="registros" class="chart-panel records-panel">
+            <div class="actions">
+                <div>
+                    <h2>Registros de WhatsApp (solo metadatos)</h2>
+                    {% if total %}
+                        <p class="muted">
+                            Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ total }} registros filtrados
+                            (pagina {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}).
+                        </p>
+                    {% else %}
+                        <p class="muted">Todavia no hay registros de WhatsApp para los filtros seleccionados.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if eventos_wa %}
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Fecha y hora</th>
+                            <th>Tipo</th>
+                            <th>Direccion</th>
+                            <th>Telefono</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ev in eventos_wa %}
+                            <tr>
+                                <td>{{ ev.fecha_hora|date:"d/m/Y H:i" }}</td>
+                                <td><span class="badge status-badge" style="background: {{ ev.tipo_color }};">{{ ev.tipo }}</span></td>
+                                <td>{{ ev.direccion }}</td>
+                                <td>{{ ev.telefono }}</td>
+                                <td><span class="badge status-badge" style="background: {{ ev.estado_color }};">{{ ev.estado }}</span></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+                {% if page_obj.paginator.num_pages > 1 %}
+                    <nav class="pagination-bar" aria-label="Paginacion de registros">
+                        <span class="muted">
+                            Pagina {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+                        </span>
+                        <div class="pagination-actions">
+                            {% if page_obj.has_previous %}
+                                <a class="page-btn" href="?{{ filter_query }}&amp;page=1#registros">&laquo; Primera</a>
+                                <a class="page-btn" href="?{{ filter_query }}&amp;page={{ page_obj.previous_page_number }}#registros">&lsaquo; Anterior</a>
+                            {% else %}
+                                <span class="page-btn is-disabled">&laquo; Primera</span>
+                                <span class="page-btn is-disabled">&lsaquo; Anterior</span>
+                            {% endif %}
+                            {% if page_obj.has_next %}
+                                <a class="page-btn" href="?{{ filter_query }}&amp;page={{ page_obj.next_page_number }}#registros">Siguiente &rsaquo;</a>
+                                <a class="page-btn" href="?{{ filter_query }}&amp;page={{ page_obj.paginator.num_pages }}#registros">Ultima &raquo;</a>
+                            {% else %}
+                                <span class="page-btn is-disabled">Siguiente &rsaquo;</span>
+                                <span class="page-btn is-disabled">Ultima &raquo;</span>
+                            {% endif %}
+                        </div>
+                    </nav>
+                {% endif %}
+            {% else %}
+                <p class="muted">No hay registros para los filtros seleccionados.</p>
+            {% endif %}
+        </section>
+    {% else %}
     <div class="summary-grid">
         <div class="summary-item">
             <strong>{{ total }}</strong>
@@ -224,6 +367,7 @@
             <p class="muted">No hay registros para los filtros seleccionados.</p>
         {% endif %}
     </section>
+    {% endif %}
 </section>
 
 <dialog id="call-audio-modal" class="call-modal" aria-labelledby="call-modal-title">

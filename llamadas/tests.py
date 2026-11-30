@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
 from .sync import sincronizar_desde_nas
 
 
@@ -55,9 +55,10 @@ class InformeLlamadaTests(TestCase):
         self.assertNotContains(response, 'Importar CSV')
         self.assertNotContains(response, 'Sincronizar ahora')
         self.assertNotContains(response, 'Registros sincronizados automaticamente desde el NAS')
-        self.assertNotContains(response, 'Sincronizaciones')
+        self.assertNotContains(response, 'Administracion')
+        self.assertContains(response, 'WhatsApp')
 
-        logs_denied = self.client.get(reverse('llamadas:sync_logs'))
+        logs_denied = self.client.get(reverse('llamadas:admin_panel'))
         self.assertRedirects(logs_denied, reverse('llamadas:stats'))
 
         self.user.is_staff = True
@@ -75,13 +76,54 @@ class InformeLlamadaTests(TestCase):
         response = self.client.get(reverse('llamadas:stats'))
         self.assertNotContains(response, 'Importar CSV')
         self.assertNotContains(response, 'Sincronizar ahora')
-        self.assertContains(response, 'Sincronizaciones')
+        self.assertContains(response, 'Administracion')
 
-        logs_ok = self.client.get(reverse('llamadas:sync_logs'))
-        self.assertEqual(logs_ok.status_code, 200)
-        self.assertContains(logs_ok, 'Log de sincronizaciones')
-        self.assertContains(logs_ok, 'cron')
-        self.assertContains(logs_ok, 'Exitosa')
+        admin_ok = self.client.get(reverse('llamadas:admin_panel'))
+        self.assertEqual(admin_ok.status_code, 200)
+        self.assertContains(admin_ok, 'Log de sincronizaciones')
+        self.assertContains(admin_ok, 'WhatsApp (QR)')
+        self.assertContains(admin_ok, 'cron')
+        self.assertContains(admin_ok, 'Exitosa')
+
+    def test_whatsapp_webhook_and_channel_stats(self):
+        with override_settings(WHATSAPP_WEBHOOK_TOKEN='secret-token'):
+            forbidden = self.client.post(
+                reverse('llamadas:wa_webhook'),
+                data='{"event":"call","data":{"id":"c1"}}',
+                content_type='application/json',
+            )
+            self.assertEqual(forbidden.status_code, 403)
+
+            ok_call = self.client.post(
+                f"{reverse('llamadas:wa_webhook')}?token=secret-token",
+                data=(
+                    '{"event":"call","data":{"id":"call-100","from":"5493884001122@s.whatsapp.net",'
+                    '"status":"accept","isVideo":false,"date":1796040000}}'
+                ),
+                content_type='application/json',
+            )
+            self.assertEqual(ok_call.status_code, 200)
+            ok_msg = self.client.post(
+                f"{reverse('llamadas:wa_webhook')}?token=secret-token",
+                data=(
+                    '{"event":"messages.upsert","data":{"key":{"id":"msg-1","remoteJid":"5493884001122@s.whatsapp.net",'
+                    '"fromMe":false},"message":{"conversation":"texto sensible no guardado"},'
+                    '"messageTimestamp":1796040100}}'
+                ),
+                content_type='application/json',
+            )
+            self.assertEqual(ok_msg.status_code, 200)
+
+        self.assertEqual(EventoWhatsApp.objects.count(), 2)
+        self.client.force_login(self.user)
+        resp = self.client.get(
+            reverse('llamadas:stats'),
+            {'canal': 'whatsapp', 'year': 2026, 'month': 11},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Estadisticas de WhatsApp')
+        self.assertContains(resp, '5493884001122')
+        self.assertNotContains(resp, 'texto sensible no guardado')
 
     def test_sincronizar_desde_nas_local_english_grandstream_csv(self):
         today = timezone.localdate().strftime('%Y-%m-%d')
