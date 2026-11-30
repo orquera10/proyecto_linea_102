@@ -15,11 +15,10 @@
         }
 
         header {
-            background: rgb(255 255 255 / 92%);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid #e2e8f0;
-            box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+            background: linear-gradient(135deg, #102a43 0%, #16324f 58%, #1b4369 100%);
+            border-bottom: 1px solid rgb(255 255 255 / 12%);
+            box-shadow: 0 4px 18px rgb(15 23 42 / 18%);
+            color: #fff;
             position: sticky;
             top: 0;
             z-index: 40;
@@ -38,7 +37,7 @@
 
         .brand {
             align-items: center;
-            color: #0f172a;
+            color: #fff;
             display: inline-flex;
             gap: 12px;
             text-decoration: none;
@@ -55,13 +54,14 @@
 
         .brand-logo {
             display: block;
+            filter: drop-shadow(0 2px 6px rgb(0 0 0 / 28%));
             height: 100%;
             object-fit: contain;
             width: auto;
         }
 
         .brand-divider {
-            background: #cbd5e1;
+            background: rgb(255 255 255 / 24%);
             display: inline-block;
             height: 24px;
             width: 1px;
@@ -74,18 +74,10 @@
         }
 
         .brand-subtitle {
-            color: #334155;
+            color: #eaf2fa;
             font-size: 14px;
             font-weight: 700;
             letter-spacing: -0.01em;
-        }
-
-        .login-card-header .brand-subtitle {
-            color: #eaf2fa;
-        }
-
-        .login-card-header .brand-divider {
-            background: rgb(255 255 255 / 28%);
         }
 
         nav {
@@ -98,7 +90,7 @@
         .nav-link {
             align-items: center;
             border-radius: 999px;
-            color: #475569;
+            color: #d8e6f3;
             display: inline-flex;
             font-size: 14px;
             font-weight: 600;
@@ -109,13 +101,14 @@
         }
 
         .nav-link:hover {
-            background: #f1f5f9;
-            color: #0f172a;
+            background: rgb(255 255 255 / 10%);
+            color: #fff;
         }
 
         .nav-link.is-active {
-            background: #e8f1fb;
-            color: #0b6bcb;
+            background: rgb(255 255 255 / 18%);
+            color: #fff;
+            box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
         }
 
         .nav-icon {
@@ -132,10 +125,10 @@
 
         .user-menu summary {
             align-items: center;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: rgb(255 255 255 / 10%);
+            border: 1px solid rgb(255 255 255 / 22%);
             border-radius: 999px;
-            color: #0f172a;
+            color: #fff;
             cursor: pointer;
             display: flex;
             gap: 8px;
@@ -145,8 +138,8 @@
         }
 
         .user-menu summary:hover {
-            background: #f1f5f9;
-            border-color: #cbd5e1;
+            background: rgb(255 255 255 / 18%);
+            border-color: rgb(255 255 255 / 36%);
         }
 
         .user-menu summary::-webkit-details-marker {
@@ -155,9 +148,9 @@
 
         .user-avatar {
             align-items: center;
-            background: linear-gradient(135deg, #16324f, #0b6bcb);
+            background: #e8f1fb;
             border-radius: 50%;
-            color: #fff;
+            color: #16324f;
             display: inline-flex;
             font-size: 13px;
             font-weight: 800;
@@ -168,12 +161,13 @@
         }
 
         .user-name {
+            color: #fff;
             font-size: 14px;
             font-weight: 600;
         }
 
         .user-caret {
-            color: #64748b;
+            color: #d8e6f3;
             display: inline-flex;
             transition: transform 0.18s ease;
         }
