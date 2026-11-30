@@ -160,37 +160,27 @@
                             <td><span class="badge status-badge" style="background: {{ registro.efectiva_color }};">{{ registro.efectiva }}</span></td>
                             <td>
                                 {% if registro.tiene_audio %}
-                                    <div
-                                        class="audio-player"
+                                    <button
+                                        type="button"
+                                        class="audio-play-btn open-call-modal"
                                         data-audio-url="{% url 'llamadas:audio' registro.id %}"
-                                        oncontextmenu="return false;"
+                                        data-inicio="{{ registro.inicio|date:'d/m/Y H:i' }}"
+                                        data-origen="{{ registro.numero_origen|default:'-' }}"
+                                        data-destino="{{ registro.numero_destino|default:'-' }}"
+                                        data-estado="{{ registro.estado }}"
+                                        data-estado-color="{{ registro.estado_color }}"
+                                        data-duracion="{{ registro.duracion }}"
+                                        data-conversacion="{{ registro.conversacion }}"
+                                        data-efectiva="{{ registro.efectiva }}"
+                                        data-efectiva-color="{{ registro.efectiva_color }}"
+                                        data-linea="{{ registro.linea_origen|default:'-' }}"
+                                        title="Escuchar grabacion"
+                                        aria-label="Escuchar grabacion"
                                     >
-                                        <button
-                                            type="button"
-                                            class="audio-play-btn"
-                                            title="Reproducir grabacion"
-                                            aria-label="Reproducir grabacion"
-                                        >
-                                            <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
-                                            </svg>
-                                        </button>
-                                        <div class="audio-controls-extra">
-                                            <span class="audio-wave" aria-hidden="true">
-                                                <span></span><span></span><span></span>
-                                            </span>
-                                            <input
-                                                type="range"
-                                                class="audio-seek"
-                                                min="0"
-                                                max="100"
-                                                value="0"
-                                                step="0.1"
-                                                aria-label="Progreso de reproduccion"
-                                            >
-                                            <span class="audio-time">0:00 / 0:00</span>
-                                        </div>
-                                    </div>
+                                        <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+                                        </svg>
+                                    </button>
                                 {% else %}
                                     <span class="muted">-</span>
                                 {% endif %}
@@ -204,6 +194,77 @@
         {% endif %}
     </section>
 </section>
+
+<dialog id="call-audio-modal" class="call-modal" aria-labelledby="call-modal-title">
+    <div class="call-modal-header">
+        <h3 id="call-modal-title">Detalle de llamada</h3>
+        <button type="button" id="call-modal-close" class="call-modal-close" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="call-modal-body" oncontextmenu="return false;">
+        <dl class="call-meta-grid">
+            <div class="call-meta-item">
+                <dt>Inicio</dt>
+                <dd id="modal-inicio">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Estado</dt>
+                <dd><span id="modal-estado" class="badge status-badge">-</span></dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Origen</dt>
+                <dd id="modal-origen">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Destino</dt>
+                <dd id="modal-destino">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Duracion</dt>
+                <dd id="modal-duracion">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Conversacion</dt>
+                <dd id="modal-conversacion">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Efectiva</dt>
+                <dd><span id="modal-efectiva" class="badge status-badge">-</span></dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Linea</dt>
+                <dd id="modal-linea">-</dd>
+            </div>
+        </dl>
+
+        <div id="modal-audio-player" class="modal-audio-player">
+            <button
+                type="button"
+                id="modal-play-btn"
+                class="audio-play-btn"
+                title="Reproducir grabacion"
+                aria-label="Reproducir grabacion"
+            >
+                <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+                </svg>
+            </button>
+            <span class="audio-wave" aria-hidden="true">
+                <span></span><span></span><span></span>
+            </span>
+            <input
+                type="range"
+                id="modal-audio-seek"
+                class="audio-seek"
+                min="0"
+                max="100"
+                value="0"
+                step="0.1"
+                aria-label="Progreso de reproduccion"
+            >
+            <span id="modal-audio-time" class="audio-time">0:00 / 0:00</span>
+        </div>
+    </div>
+</dialog>
 
 <script>
     const statsFilterForm = document.getElementById('stats-filter-form');
@@ -225,75 +286,105 @@
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     }
 
-    let activeAudio = null;
-    let activePlayer = null;
+    const modal = document.getElementById('call-audio-modal');
+    const modalClose = document.getElementById('call-modal-close');
+    const modalPlayer = document.getElementById('modal-audio-player');
+    const modalPlayBtn = document.getElementById('modal-play-btn');
+    const modalSeek = document.getElementById('modal-audio-seek');
+    const modalTime = document.getElementById('modal-audio-time');
 
-    function setPlayerState(player, playing) {
-        const btn = player.querySelector('.audio-play-btn');
-        player.classList.toggle('is-playing', playing);
-        btn.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
-        btn.title = playing ? 'Pausar grabacion' : 'Reproducir grabacion';
-        btn.setAttribute('aria-label', btn.title);
+    let modalAudio = null;
+
+    function setModalPlaying(playing) {
+        modalPlayer.classList.toggle('is-playing', playing);
+        modalPlayBtn.innerHTML = playing ? PAUSE_SVG : PLAY_SVG;
+        modalPlayBtn.title = playing ? 'Pausar grabacion' : 'Reproducir grabacion';
+        modalPlayBtn.setAttribute('aria-label', modalPlayBtn.title);
     }
 
-    document.querySelectorAll('.audio-player').forEach((player) => {
-        const btn = player.querySelector('.audio-play-btn');
-        const seek = player.querySelector('.audio-seek');
-        const timeEl = player.querySelector('.audio-time');
-        let audio = null;
+    function updateModalTime() {
+        if (!modalAudio) return;
+        const cur = modalAudio.currentTime || 0;
+        const dur = Number.isFinite(modalAudio.duration) ? modalAudio.duration : 0;
+        modalTime.textContent = `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`;
+        modalSeek.value = dur > 0 ? (cur / dur) * 100 : 0;
+    }
 
-        function updateTime() {
-            if (!audio) return;
-            const cur = audio.currentTime || 0;
-            const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
-            timeEl.textContent = `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`;
-            if (dur > 0) {
-                seek.value = (cur / dur) * 100;
-            }
+    function stopModalAudio() {
+        if (modalAudio) {
+            modalAudio.pause();
+            modalAudio.src = '';
+            modalAudio = null;
         }
+        setModalPlaying(false);
+        modalSeek.value = 0;
+        modalTime.textContent = '0:00 / 0:00';
+    }
 
+    document.querySelectorAll('.open-call-modal').forEach((btn) => {
         btn.addEventListener('click', () => {
-            if (!audio) {
-                audio = new Audio(player.dataset.audioUrl);
-                audio.preload = 'metadata';
-                player.classList.add('is-loaded');
-                timeEl.textContent = '...';
+            stopModalAudio();
 
-                audio.addEventListener('loadedmetadata', updateTime);
-                audio.addEventListener('timeupdate', updateTime);
-                audio.addEventListener('play', () => setPlayerState(player, true));
-                audio.addEventListener('pause', () => setPlayerState(player, false));
-                audio.addEventListener('ended', () => {
-                    setPlayerState(player, false);
-                    seek.value = 0;
-                    updateTime();
-                });
-                audio.addEventListener('error', () => {
-                    setPlayerState(player, false);
-                    timeEl.textContent = 'Error';
-                });
-            }
+            document.getElementById('modal-inicio').textContent = btn.dataset.inicio;
+            document.getElementById('modal-origen').textContent = btn.dataset.origen;
+            document.getElementById('modal-destino').textContent = btn.dataset.destino;
+            document.getElementById('modal-duracion').textContent = btn.dataset.duracion;
+            document.getElementById('modal-conversacion').textContent = btn.dataset.conversacion;
+            document.getElementById('modal-linea').textContent = btn.dataset.linea;
 
-            if (activeAudio && activeAudio !== audio) {
-                activeAudio.pause();
-                if (activePlayer) setPlayerState(activePlayer, false);
-            }
+            const estadoEl = document.getElementById('modal-estado');
+            estadoEl.textContent = btn.dataset.estado;
+            estadoEl.style.background = btn.dataset.estadoColor;
 
-            if (audio.paused) {
-                activeAudio = audio;
-                activePlayer = player;
-                audio.play().catch(() => setPlayerState(player, false));
-            } else {
-                audio.pause();
-            }
+            const efectivaEl = document.getElementById('modal-efectiva');
+            efectivaEl.textContent = btn.dataset.efectiva;
+            efectivaEl.style.background = btn.dataset.efectivaColor;
+
+            modalAudio = new Audio(btn.dataset.audioUrl);
+            modalAudio.preload = 'metadata';
+            modalTime.textContent = 'Cargando...';
+
+            modalAudio.addEventListener('loadedmetadata', updateModalTime);
+            modalAudio.addEventListener('timeupdate', updateModalTime);
+            modalAudio.addEventListener('play', () => setModalPlaying(true));
+            modalAudio.addEventListener('pause', () => setModalPlaying(false));
+            modalAudio.addEventListener('ended', () => {
+                setModalPlaying(false);
+                modalSeek.value = 0;
+                updateModalTime();
+            });
+            modalAudio.addEventListener('error', () => {
+                setModalPlaying(false);
+                modalTime.textContent = 'Error';
+            });
+
+            modal.showModal();
+            modalAudio.play().catch(() => setModalPlaying(false));
         });
+    });
 
-        seek.addEventListener('input', () => {
-            if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-                audio.currentTime = (parseFloat(seek.value) / 100) * audio.duration;
-                updateTime();
-            }
-        });
+    modalPlayBtn.addEventListener('click', () => {
+        if (!modalAudio) return;
+        if (modalAudio.paused) {
+            modalAudio.play().catch(() => setModalPlaying(false));
+        } else {
+            modalAudio.pause();
+        }
+    });
+
+    modalSeek.addEventListener('input', () => {
+        if (modalAudio && Number.isFinite(modalAudio.duration) && modalAudio.duration > 0) {
+            modalAudio.currentTime = (parseFloat(modalSeek.value) / 100) * modalAudio.duration;
+            updateModalTime();
+        }
+    });
+
+    modalClose.addEventListener('click', () => modal.close());
+    modal.addEventListener('close', stopModalAudio);
+    modal.addEventListener('click', (ev) => {
+        if (ev.target === modal) {
+            modal.close();
+        }
     });
 </script>
 {% endblock %}

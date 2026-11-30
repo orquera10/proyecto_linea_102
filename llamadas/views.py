@@ -260,6 +260,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                     'conversacion': format_minutes(registro.conversacion_segundos),
                     'efectiva': 'Si' if registro.duracion_segundos > 120 else 'No',
                     'efectiva_color': '#17633a' if registro.duracion_segundos > 120 else '#b42318',
+                    'linea_origen': registro.linea_origen,
                     'tiene_audio': bool(registro.archivo_audio),
                 }
             )

@@ -159,7 +159,7 @@
         }
 
         main {
-            width: min(1140px, calc(100% - 32px));
+            width: min(960px, calc(100% - 32px));
             margin: 40px auto;
         }
 
@@ -347,34 +347,6 @@
             color: #fff;
         }
 
-        .audio-player {
-            align-items: center;
-            background: #f4f7fb;
-            border: 1px solid #d8dee6;
-            border-radius: 999px;
-            display: inline-flex;
-            gap: 6px;
-            max-width: 100%;
-            padding: 3px 8px 3px 3px;
-            user-select: none;
-        }
-
-        .audio-player:not(.is-loaded) {
-            background: transparent;
-            border-color: transparent;
-            padding: 0;
-        }
-
-        .audio-player:not(.is-loaded) .audio-controls-extra {
-            display: none;
-        }
-
-        .audio-controls-extra {
-            align-items: center;
-            display: inline-flex;
-            gap: 6px;
-        }
-
         .audio-play-btn {
             align-items: center;
             background: #16324f;
@@ -382,35 +354,125 @@
             color: #fff;
             display: inline-flex;
             flex: 0 0 auto;
-            height: 28px;
+            height: 30px;
             justify-content: center;
             margin-top: 0;
             padding: 0;
             transition: background 0.15s ease, transform 0.15s ease;
-            width: 28px;
+            width: 30px;
         }
 
         .audio-play-btn:hover {
             background: #0b6bcb;
-            transform: scale(1.05);
-        }
-
-        .audio-player.is-playing .audio-play-btn {
-            background: #0b6bcb;
+            transform: scale(1.06);
         }
 
         .audio-play-icon {
             display: block;
-            height: 13px;
-            width: 13px;
+            height: 14px;
+            width: 14px;
+        }
+
+        .call-modal {
+            border: 0;
+            border-radius: 12px;
+            box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+            max-width: 460px;
+            padding: 0;
+            width: calc(100% - 32px);
+        }
+
+        .call-modal::backdrop {
+            background: rgb(15 23 42 / 55%);
+            backdrop-filter: blur(2px);
+        }
+
+        .call-modal-header {
+            align-items: center;
+            background: #16324f;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+            padding: 16px 20px;
+        }
+
+        .call-modal-header h3 {
+            font-size: 17px;
+            margin: 0;
+        }
+
+        .call-modal-close {
+            align-items: center;
+            background: rgb(255 255 255 / 14%);
+            border-radius: 50%;
+            color: #fff;
+            display: inline-flex;
+            font-size: 18px;
+            height: 30px;
+            justify-content: center;
+            line-height: 1;
+            margin: 0;
+            padding: 0;
+            width: 30px;
+        }
+
+        .call-modal-close:hover {
+            background: rgb(255 255 255 / 26%);
+        }
+
+        .call-modal-body {
+            padding: 20px;
+        }
+
+        .call-meta-grid {
+            display: grid;
+            gap: 12px 16px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin: 0 0 18px;
+        }
+
+        .call-meta-item dt {
+            color: #52616f;
+            font-size: 12px;
+            font-weight: 700;
+            margin: 0 0 3px;
+            text-transform: uppercase;
+        }
+
+        .call-meta-item dd {
+            color: #1f2933;
+            font-size: 14px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .modal-audio-player {
+            align-items: center;
+            background: #f4f7fb;
+            border: 1px solid #d8dee6;
+            border-radius: 999px;
+            display: flex;
+            gap: 10px;
+            padding: 8px 14px 8px 8px;
+            user-select: none;
+        }
+
+        .modal-audio-player .audio-play-btn {
+            height: 36px;
+            width: 36px;
+        }
+
+        .modal-audio-player.is-playing .audio-play-btn {
+            background: #0b6bcb;
         }
 
         .audio-wave {
             align-items: flex-end;
             display: inline-flex;
-            gap: 2px;
-            height: 13px;
-            width: 11px;
+            flex: 0 0 auto;
+            gap: 2.5px;
+            height: 16px;
+            width: 14px;
         }
 
         .audio-wave span {
@@ -419,19 +481,19 @@
             display: block;
             height: 4px;
             opacity: 0.35;
-            width: 2.5px;
+            width: 3px;
         }
 
-        .audio-player.is-playing .audio-wave span {
+        .modal-audio-player.is-playing .audio-wave span {
             animation: audioWave 0.9s ease-in-out infinite;
             opacity: 1;
         }
 
-        .audio-player.is-playing .audio-wave span:nth-child(2) {
+        .modal-audio-player.is-playing .audio-wave span:nth-child(2) {
             animation-delay: 0.2s;
         }
 
-        .audio-player.is-playing .audio-wave span:nth-child(3) {
+        .modal-audio-player.is-playing .audio-wave span:nth-child(3) {
             animation-delay: 0.4s;
         }
 
@@ -440,7 +502,7 @@
                 height: 4px;
             }
             50% {
-                height: 13px;
+                height: 16px;
             }
         }
 
@@ -448,15 +510,17 @@
             accent-color: #0b6bcb;
             border: 0;
             cursor: pointer;
-            height: 4px;
+            flex: 1 1 auto;
+            height: 5px;
             margin: 0;
             padding: 0;
-            width: 68px;
+            width: auto;
         }
 
         .audio-time {
             color: #52616f;
-            font-size: 11px;
+            flex: 0 0 auto;
+            font-size: 12px;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
         }
@@ -557,7 +621,8 @@
 
         .records-panel .table th:last-child,
         .records-panel .table td:last-child {
-            min-width: 195px;
+            text-align: center;
+            width: 72px;
         }
 
         .type-chart {
