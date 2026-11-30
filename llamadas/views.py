@@ -1,8 +1,10 @@
 import calendar
 import re
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import ExtractHour
 from django.http import Http404, StreamingHttpResponse
@@ -246,8 +248,20 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         selected_month_days = range(1, 32)
         if year and month:
             selected_month_days = range(1, calendar.monthrange(year, month)[1] + 1)
+        paginator = Paginator(queryset.order_by('-inicio'), 50)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        filter_params = {}
+        if year:
+            filter_params['year'] = year
+        if month:
+            filter_params['month'] = month
+        if day:
+            filter_params['day'] = day
+        filter_query = urlencode(filter_params)
+
         registros = []
-        for registro in queryset.order_by('-inicio')[:100]:
+        for registro in page_obj.object_list:
             registros.append(
                 {
                     'id': registro.id,
@@ -291,7 +305,9 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'duracion_promedio': format_seconds(agregados['duracion_promedio']),
                 'conversacion_promedio': format_seconds(agregados['conversacion_promedio']),
                 'registros': registros,
-                'registros_mostrados': min(total, 100),
+                'page_obj': page_obj,
+                'filter_query': filter_query,
+                'registros_mostrados': len(registros),
                 'ultima_sync': ultima_sync,
                 'nas_configurado': nas_configurado(),
             },

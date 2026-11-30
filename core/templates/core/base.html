@@ -7,11 +7,13 @@
     <link rel="icon" type="image/png" href="{% static 'core/img/logo102.png' %}">
     <style>
         body {
-            margin: 0;
-            min-height: 100vh;
-            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
             background: #f4f6f8;
             color: #1f2933;
+            display: flex;
+            flex-direction: column;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+            margin: 0;
+            min-height: 100vh;
         }
 
         header {
@@ -245,6 +247,7 @@
         }
 
         main {
+            flex: 1 0 auto;
             width: min(960px, calc(100% - 32px));
             margin: 40px auto;
         }
@@ -899,6 +902,73 @@
             display: flex;
             min-height: calc(100vh - 80px);
         }
+
+        .pagination-bar {
+            align-items: center;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: space-between;
+            margin-top: 16px;
+            padding-top: 16px;
+        }
+
+        .pagination-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .page-btn {
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            color: #16324f;
+            display: inline-flex;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 12px;
+            text-decoration: none;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .page-btn:hover {
+            background: #e8f1fb;
+            border-color: #0b6bcb;
+            color: #0b6bcb;
+        }
+
+        .page-btn.is-disabled {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            color: #94a3b8;
+            cursor: default;
+            pointer-events: none;
+        }
+
+        .site-footer {
+            background: #fff;
+            border-top: 1px solid #e2e8f0;
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 24px;
+        }
+
+        .site-footer-inner {
+            align-items: center;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            justify-content: space-between;
+            margin: 0 auto;
+            padding: 18px 0;
+            width: min(960px, calc(100% - 32px));
+        }
+
+        .site-footer strong {
+            color: #16324f;
+        }
     </style>
 </head>
 <body>
@@ -979,5 +1049,13 @@
         {% endif %}
         {% block content %}{% endblock %}
     </main>
+    {% block footer %}
+        <footer class="site-footer">
+            <div class="site-footer-inner">
+                <span><strong>Linea 102</strong> &middot; Panel de llamadas</span>
+                <span>SECNAF Jujuy &middot; {% now "Y" %}</span>
+            </div>
+        </footer>
+    {% endblock %}
 </body>
 </html>

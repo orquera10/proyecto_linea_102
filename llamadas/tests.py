@@ -319,4 +319,31 @@ class InformeLlamadaTests(TestCase):
         self.assertContains(response, f'<option value="{today.month}" selected>')
         self.assertContains(response, '<option value="" selected>Todos</option>', html=True)
 
+    def test_stats_view_paginates_records_by_50(self):
+        self.client.force_login(self.user)
+        base_dt = timezone.make_aware(datetime(2026, 6, 15, 10, 0, 0))
+        RegistroLlamada.objects.bulk_create(
+            [
+                RegistroLlamada(
+                    id_unico=f'page-rec-{i}',
+                    estado=RegistroLlamada.Estado.ANSWERED,
+                    inicio=base_dt,
+                    duracion_segundos=30,
+                    conversacion_segundos=20,
+                )
+                for i in range(65)
+            ]
+        )
+
+        page1 = self.client.get(reverse('llamadas:stats'), {'year': 2026, 'month': 6})
+        self.assertEqual(page1.status_code, 200)
+        self.assertEqual(len(page1.context['registros']), 50)
+        self.assertContains(page1, 'Pagina 1 de 2')
+        self.assertContains(page1, 'SECNAF Jujuy')
+
+        page2 = self.client.get(reverse('llamadas:stats'), {'year': 2026, 'month': 6, 'page': 2})
+        self.assertEqual(page2.status_code, 200)
+        self.assertEqual(len(page2.context['registros']), 15)
+        self.assertContains(page2, 'Pagina 2 de 2')
+
 # Create your tests here.
