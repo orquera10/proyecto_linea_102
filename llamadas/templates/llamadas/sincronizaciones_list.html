@@ -1,0 +1,96 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Log de sincronizaciones | Linea 102{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="actions">
+        <div>
+            <h1>Log de sincronizaciones</h1>
+            <p class="muted">Historial de ejecuciones automaticas con el NAS.</p>
+        </div>
+        <a href="{% url 'llamadas:stats' %}">Volver a estadisticas</a>
+    </div>
+
+    <div class="summary-grid">
+        <div class="summary-item">
+            <strong>{{ total_registros }}</strong>
+            <span>Total de llamadas en DB</span>
+        </div>
+        <div class="summary-item">
+            <strong>{{ total_syncs }}</strong>
+            <span>Ejecuciones registradas</span>
+        </div>
+        <div class="summary-item">
+            <strong>
+                {% if ultima_ok and ultima_ok.finalizada %}
+                    {{ ultima_ok.finalizada|date:"d/m H:i" }}
+                {% else %}
+                    -
+                {% endif %}
+            </strong>
+            <span>Ultima exitosa</span>
+        </div>
+        <div class="summary-item">
+            <strong>{{ total_errores }}</strong>
+            <span>Ejecuciones con error</span>
+        </div>
+    </div>
+
+    {% if sincronizaciones %}
+        <div class="records-panel">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Origen</th>
+                        <th>Estado</th>
+                        <th>Archivos</th>
+                        <th>Nuevos</th>
+                        <th>Duplicados</th>
+                        <th>Errores</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sync in sincronizaciones %}
+                        <tr>
+                            <td>{{ sync.iniciada|date:"d/m/Y H:i:s" }}</td>
+                            <td>{{ sync.origen }}</td>
+                            <td>
+                                <span
+                                    class="badge status-badge"
+                                    style="background: {% if sync.estado == 'ok' %}#17633a{% else %}#b42318{% endif %};"
+                                >
+                                    {{ sync.get_estado_display }}
+                                </span>
+                            </td>
+                            <td>{{ sync.archivos_procesados }}</td>
+                            <td>{{ sync.registros_creados }}</td>
+                            <td>{{ sync.registros_duplicados }}</td>
+                            <td>{{ sync.errores }}</td>
+                            <td class="muted" style="font-size: 13px;">{{ sync.detalle|default:"-" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if is_paginated %}
+            <div class="actions" style="margin-top: 16px;">
+                <span class="muted">Pagina {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                <div>
+                    {% if page_obj.has_previous %}
+                        <a class="button" href="?page={{ page_obj.previous_page_number }}">Anterior</a>
+                    {% endif %}
+                    {% if page_obj.has_next %}
+                        <a class="button" href="?page={{ page_obj.next_page_number }}">Siguiente</a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+    {% else %}
+        <p class="muted">Todavia no hay sincronizaciones registradas.</p>
+    {% endif %}
+</section>
+{% endblock %}

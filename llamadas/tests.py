@@ -49,18 +49,39 @@ class InformeLlamadaTests(TestCase):
         self.assertRedirects(response, informe.get_absolute_url())
         self.assertEqual(informe.creado_por, self.user)
 
-    def test_sync_button_only_staff_and_no_import_nav(self):
+    def test_sync_logs_nav_and_page_only_staff_and_clean_stats(self):
         self.client.force_login(self.user)
-        with override_settings(NAS_CDR_LOCAL_PATH='/tmp/nas-demo'):
-            response = self.client.get(reverse('llamadas:stats'))
-            self.assertNotContains(response, 'Importar CSV')
-            self.assertNotContains(response, 'Sincronizar ahora')
+        response = self.client.get(reverse('llamadas:stats'))
+        self.assertNotContains(response, 'Importar CSV')
+        self.assertNotContains(response, 'Sincronizar ahora')
+        self.assertNotContains(response, 'Registros sincronizados automaticamente desde el NAS')
+        self.assertNotContains(response, 'Sincronizaciones')
 
-            self.user.is_staff = True
-            self.user.save()
-            response = self.client.get(reverse('llamadas:stats'))
-            self.assertNotContains(response, 'Importar CSV')
-            self.assertContains(response, 'Sincronizar ahora')
+        logs_denied = self.client.get(reverse('llamadas:sync_logs'))
+        self.assertRedirects(logs_denied, reverse('llamadas:stats'))
+
+        self.user.is_staff = True
+        self.user.save()
+        SincronizacionNAS.objects.create(
+            origen='cron',
+            estado=SincronizacionNAS.Estado.OK,
+            archivos_procesados=7,
+            registros_creados=12,
+            registros_duplicados=50,
+            errores=0,
+            detalle='Fuente: sftp://100.68.82.17/Backup_102',
+            finalizada=timezone.now(),
+        )
+        response = self.client.get(reverse('llamadas:stats'))
+        self.assertNotContains(response, 'Importar CSV')
+        self.assertNotContains(response, 'Sincronizar ahora')
+        self.assertContains(response, 'Sincronizaciones')
+
+        logs_ok = self.client.get(reverse('llamadas:sync_logs'))
+        self.assertEqual(logs_ok.status_code, 200)
+        self.assertContains(logs_ok, 'Log de sincronizaciones')
+        self.assertContains(logs_ok, 'cron')
+        self.assertContains(logs_ok, 'Exitosa')
 
     def test_sincronizar_desde_nas_local_english_grandstream_csv(self):
         today = timezone.localdate().strftime('%Y-%m-%d')

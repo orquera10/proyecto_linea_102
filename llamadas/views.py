@@ -293,6 +293,34 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         )
 
 
+class SincronizacionNASListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = SincronizacionNAS
+    context_object_name = 'sincronizaciones'
+    paginate_by = 25
+    template_name = 'llamadas/sincronizaciones_list.html'
+
+    def test_func(self):
+        return self.request.user.is_staff
+
+    def handle_no_permission(self):
+        if self.request.user.is_authenticated:
+            messages.error(self.request, 'No tenes permiso para ver el log de sincronizaciones.')
+            return redirect('llamadas:stats')
+        return super().handle_no_permission()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['total_registros'] = RegistroLlamada.objects.count()
+        context['total_syncs'] = SincronizacionNAS.objects.count()
+        context['ultima_ok'] = SincronizacionNAS.objects.filter(
+            estado=SincronizacionNAS.Estado.OK,
+        ).first()
+        context['total_errores'] = SincronizacionNAS.objects.filter(
+            estado=SincronizacionNAS.Estado.ERROR,
+        ).count()
+        return context
+
+
 class SincronizarNASView(LoginRequiredMixin, UserPassesTestMixin, View):
     def test_func(self):
         return self.request.user.is_staff

@@ -10,6 +10,7 @@ urlpatterns = [
     path('nuevo/', views.InformeLlamadaCreateView.as_view(), name='create'),
     path('importar/', views.ImportarLlamadasView.as_view(), name='import'),
     path('sincronizar/', views.SincronizarNASView.as_view(), name='sync_nas'),
+    path('sincronizaciones/', views.SincronizacionNASListView.as_view(), name='sync_logs'),
     path('estadisticas/', views.EstadisticasLlamadasView.as_view(), name='stats'),
     path('<int:pk>/', views.InformeLlamadaDetailView.as_view(), name='detail'),
     path('<int:pk>/editar/', views.InformeLlamadaUpdateView.as_view(), name='update'),
