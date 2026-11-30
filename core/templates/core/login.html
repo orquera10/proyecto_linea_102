@@ -8,24 +8,58 @@
 {% block main_class %}login-main{% endblock %}
 
 {% block content %}
-<section class="panel auth-panel">
-    <div class="login-card-header">
-        <div class="brand">
-            <span class="brand-mark">
-                <img class="brand-logo" src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
-            </span>
-            <span class="brand-text">
-                <span class="brand-subtitle">Panel de llamadas</span>
-            </span>
-        </div>
-        <h1>Ingresar al panel</h1>
-        <p>Acceso para usuarios creados desde administracion.</p>
+<section class="auth-panel">
+    <div class="login-brand">
+        <img src="{% static 'core/img/logo102.png' %}" alt="Linea 102">
+        <h1>Panel de llamadas</h1>
+        <p>Inicia sesion para continuar</p>
     </div>
-    <form class="login-form" method="post">
+
+    {% if form.non_field_errors %}
+        <div class="login-error" role="alert">
+            {% for error in form.non_field_errors %}
+                {{ error }}
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <form method="post" novalidate>
         {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Ingresar</button>
+        {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+
+        <div class="login-field">
+            <label for="id_username">Usuario</label>
+            <input
+                type="text"
+                name="username"
+                id="id_username"
+                value="{{ form.username.value|default:'' }}"
+                autocomplete="username"
+                autofocus
+                required
+            >
+            {% if form.username.errors %}
+                <ul class="errorlist">{{ form.username.errors }}</ul>
+            {% endif %}
+        </div>
+
+        <div class="login-field">
+            <label for="id_password">Contraseña</label>
+            <input
+                type="password"
+                name="password"
+                id="id_password"
+                autocomplete="current-password"
+                required
+            >
+            {% if form.password.errors %}
+                <ul class="errorlist">{{ form.password.errors }}</ul>
+            {% endif %}
+        </div>
+
+        <button type="submit" class="login-submit">Ingresar</button>
     </form>
-    <p class="login-footnote">Usa el usuario asignado por el administrador del sistema.</p>
 </section>
 {% endblock %}
