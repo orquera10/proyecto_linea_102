@@ -285,6 +285,18 @@ class InformeLlamadaTests(TestCase):
         wav_ts = int(inicio.timestamp()) + 11
         wav_bytes = b'RIFF\x24\x00\x00\x00WAVEfmt ' + b'\x00' * 32
 
+        reg_priv = RegistroLlamada.objects.create(
+            id_unico='1795978637.4515',
+            numero_origen='PRIVATE',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=timezone.make_aware(datetime(2026, 11, 29, 15, 57, 17)),
+            finalizacion=timezone.make_aware(datetime(2026, 11, 29, 16, 16, 28)),
+            duracion_segundos=1151,
+            conversacion_segundos=1128,
+        )
+        priv_ts = int(reg_priv.inicio.timestamp()) + 11
+
         with TemporaryDirectory() as tmpdir:
             cdr_root = Path(tmpdir) / 'cdr'
             cdr_root.mkdir()
@@ -292,6 +304,8 @@ class InformeLlamadaTests(TestCase):
             audio_dir.mkdir(parents=True)
             wav_name = f'auto-{wav_ts}-543874020016-200.wav'
             (audio_dir / wav_name).write_bytes(wav_bytes)
+            priv_wav_name = f'auto-{priv_ts}-private-200.wav'
+            (audio_dir / priv_wav_name).write_bytes(wav_bytes)
 
             with override_settings(
                 NAS_CDR_LOCAL_PATH=str(cdr_root),
@@ -299,9 +313,14 @@ class InformeLlamadaTests(TestCase):
             ):
                 sincronizar_desde_nas(full=True, origen='test')
                 reg.refresh_from_db()
+                reg_priv.refresh_from_db()
                 self.assertEqual(
                     reg.archivo_audio,
                     f'PBX_Recordings_C074AD2AF0D6/2026-11/{wav_name}',
+                )
+                self.assertEqual(
+                    reg_priv.archivo_audio,
+                    f'PBX_Recordings_C074AD2AF0D6/2026-11/{priv_wav_name}',
                 )
 
                 # Requiere login

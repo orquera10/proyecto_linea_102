@@ -406,7 +406,7 @@ def sincronizar_audios_nas(full=False, lookback_days=None):
 
         por_origen = {}
         for reg in registros:
-            src = (reg.numero_origen or '').strip()
+            src = (reg.numero_origen or '').strip().upper()
             if src:
                 por_origen.setdefault(src, []).append(reg)
 
@@ -418,8 +418,8 @@ def sincronizar_audios_nas(full=False, lookback_days=None):
             if not match:
                 continue
             ts = int(match.group(1))
-            src = match.group(2).strip()
-            dst = match.group(3).strip()
+            src = match.group(2).strip().upper()
+            dst = match.group(3).strip().upper()
 
             candidatos = por_origen.get(src)
             if not candidatos:
@@ -435,7 +435,7 @@ def sincronizar_audios_nas(full=False, lookback_days=None):
                 if not (start_ts - 15 <= ts <= max(end_ts, start_ts + 120) + 15):
                     continue
                 diff = abs(ts - start_ts)
-                if reg.numero_destino and dst and reg.numero_destino.strip() != dst:
+                if reg.numero_destino and dst and reg.numero_destino.strip().upper() != dst:
                     diff += 30
                 if mejor is None or diff < mejor_diff:
                     mejor = reg
