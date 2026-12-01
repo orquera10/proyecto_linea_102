@@ -28,9 +28,137 @@
         >
             WhatsApp (QR)
         </a>
+        <a
+            class="admin-tab {% if tab == 'guardias' %}is-active{% endif %}"
+            href="{% url 'llamadas:admin_panel' %}?tab=guardias"
+            role="tab"
+            aria-selected="{% if tab == 'guardias' %}true{% else %}false{% endif %}"
+        >
+            Guardias y Operadores
+        </a>
     </div>
 
-    {% if tab == 'whatsapp' %}
+    {% if tab == 'guardias' %}
+        <div class="actions" style="flex-wrap: wrap;">
+            <div>
+                <h2 style="margin: 0;">Semana del {{ semana_lunes|date:"d/m/Y" }} al {{ semana_domingo|date:"d/m/Y" }}</h2>
+                <p class="muted" style="margin: 4px 0 0;">
+                    Si una semana o turno tiene guardia cargada, se mostrara el operador correspondiente en Estadisticas; si no, seguira mostrando Operador 1.
+                </p>
+            </div>
+            <div class="pagination-actions">
+                <a class="page-btn" href="?tab=guardias&amp;semana={{ semana_anterior }}">&lsaquo; Semana anterior</a>
+                <a class="page-btn" href="?tab=guardias">Semana actual</a>
+                <a class="page-btn" href="?tab=guardias&amp;semana={{ semana_siguiente }}">Semana siguiente &rsaquo;</a>
+            </div>
+        </div>
+
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="guardar_guardias">
+            <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
+
+            <div class="guardias-grid-wrap">
+                <table class="table guardias-table">
+                    <thead>
+                        <tr>
+                            <th>Turno</th>
+                            {% for dia in dias_semana %}
+                                <th>{{ dia|date:"D d/m" }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fila in filas_turnos %}
+                            <tr>
+                                <td>{{ fila.label }}</td>
+                                {% for celda in fila.celdas %}
+                                    <td>
+                                        <div class="guardia-ops">
+                                            {% for op in operadores %}
+                                                <label class="guardia-op-label">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="g_{{ celda.fecha_iso }}_{{ fila.code }}"
+                                                        value="{{ op.id }}"
+                                                        {% if op.id in celda.seleccionados %}checked{% endif %}
+                                                    >
+                                                    <span>{{ op.nombre_corto }}</span>
+                                                </label>
+                                            {% endfor %}
+                                        </div>
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="actions" style="margin-top: 16px;">
+                <span class="muted">Podes marcar uno o mas operadores por turno y luego guardar la semana.</span>
+                <button type="submit" style="margin-top: 0;">Guardar guardias de la semana</button>
+            </div>
+        </form>
+
+        <section class="chart-panel" style="margin-top: 24px;">
+            <h2>Operadores activos ({{ operadores|length }})</h2>
+            <div class="records-panel" style="margin-top: 8px;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Alias en guardia</th>
+                            <th>Apellido y Nombre</th>
+                            <th>CUIL</th>
+                            <th>Email</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for op in operadores %}
+                            <tr>
+                                <td><strong>{{ op.nombre_corto }}</strong></td>
+                                <td>{{ op.apellido }}, {{ op.nombre }}</td>
+                                <td>{{ op.cuil|default:"-" }}</td>
+                                <td>{{ op.email|default:"-" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <details style="margin-top: 16px;">
+                <summary style="cursor: pointer; font-weight: 700; color: #0b6bcb;">+ Agregar nuevo operador</summary>
+                <form method="post" class="field-grid" style="margin-top: 12px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="agregar_operador">
+                    <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
+                    <p style="margin: 0;">
+                        <label for="op_corto">Alias en guardia</label>
+                        <input id="op_corto" name="nombre_corto" required placeholder="Ej: MARCOS">
+                    </p>
+                    <p style="margin: 0;">
+                        <label for="op_apellido">Apellido</label>
+                        <input id="op_apellido" name="apellido" required>
+                    </p>
+                    <p style="margin: 0;">
+                        <label for="op_nombre">Nombre</label>
+                        <input id="op_nombre" name="nombre" required>
+                    </p>
+                    <p style="margin: 0;">
+                        <label for="op_cuil">CUIL</label>
+                        <input id="op_cuil" name="cuil">
+                    </p>
+                    <p style="margin: 0;">
+                        <label for="op_email">Email</label>
+                        <input id="op_email" name="email" type="email">
+                    </p>
+                    <p style="margin: 0; align-self: end;">
+                        <button type="submit" style="margin-top: 0;">Agregar operador</button>
+                    </p>
+                </form>
+            </details>
+        </section>
+    {% elif tab == 'whatsapp' %}
         <div class="summary-grid">
             <div class="summary-item">
                 <strong id="wa-state-text">

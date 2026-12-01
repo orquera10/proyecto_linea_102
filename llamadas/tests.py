@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .models import EventoWhatsApp, Guardia, InformeLlamada, Operador, RegistroLlamada, SincronizacionNAS
 from .sync import sincronizar_desde_nas
 
 
@@ -124,6 +124,54 @@ class InformeLlamadaTests(TestCase):
         self.assertContains(resp, 'Estadisticas de WhatsApp')
         self.assertContains(resp, '5493884001122')
         self.assertNotContains(resp, 'texto sensible no guardado')
+
+    def test_guardia_muestra_operador_solo_si_hay_guardia_cargada(self):
+        self.client.force_login(self.user)
+        # 2026-11-03 10:00 tiene guardia DAIANA / PAOLA (cargada en migracion 0007)
+        RegistroLlamada.objects.create(
+            id_unico='g-con-guardia',
+            numero_origen='12345',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=timezone.make_aware(datetime(2026, 11, 3, 10, 0, 0)),
+            duracion_segundos=60,
+            conversacion_segundos=50,
+        )
+        # 2025-02-10 10:00 NO tiene guardia cargada -> debe seguir mostrando Operador 1
+        RegistroLlamada.objects.create(
+            id_unico='g-sin-guardia',
+            numero_origen='67890',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=timezone.make_aware(datetime(2025, 2, 10, 10, 0, 0)),
+            duracion_segundos=60,
+            conversacion_segundos=50,
+        )
+
+        resp_con = self.client.get(reverse('llamadas:stats'), {'year': 2026, 'month': 11, 'day': 3})
+        self.assertContains(resp_con, 'DAIANA / PAOLA')
+        self.assertNotContains(resp_con, 'Operador 1')
+
+        resp_sin = self.client.get(reverse('llamadas:stats'), {'year': 2025, 'month': 2, 'day': 10})
+        self.assertContains(resp_sin, 'Operador 1')
+
+    def test_admin_puede_guardar_guardias_semanales(self):
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+        rodrigo = Operador.objects.get(nombre_corto='RODRIGO')
+        resp = self.client.post(
+            reverse('llamadas:admin_panel'),
+            {
+                'accion': 'guardar_guardias',
+                'semana': '2026-12-07',
+                'g_2026-12-07_07_13': [str(rodrigo.id)],
+            },
+        )
+        self.assertRedirects(resp, '/llamadas/administracion/?tab=guardias&semana=2026-12-07')
+        guardia = Guardia.objects.get(fecha='2026-12-07', turno=Guardia.Turno.T07_13)
+        self.assertEqual(list(guardia.operadores.all()), [rodrigo])
 
     def test_sincronizar_desde_nas_local_english_grandstream_csv(self):
         today = timezone.localdate().strftime('%Y-%m-%d')

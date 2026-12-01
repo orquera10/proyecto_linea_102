@@ -1042,6 +1042,55 @@
         .wa-type-chart {
             grid-template-columns: repeat(6, minmax(80px, 1fr));
         }
+
+        .guardias-grid-wrap {
+            overflow-x: auto;
+        }
+
+        .guardias-table th,
+        .guardias-table td {
+            border: 1px solid #e2e8f0;
+            font-size: 13px;
+            min-width: 112px;
+            padding: 8px;
+            vertical-align: top;
+        }
+
+        .guardias-table th:first-child,
+        .guardias-table td:first-child {
+            background: #f8fafc;
+            font-weight: 700;
+            min-width: 78px;
+            white-space: nowrap;
+        }
+
+        .guardia-ops {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .guardia-op-label {
+            align-items: center;
+            color: #334155;
+            cursor: pointer;
+            display: flex;
+            font-size: 12px;
+            font-weight: 500;
+            gap: 5px;
+            margin: 0;
+        }
+
+        .guardia-op-label input[type="checkbox"] {
+            margin: 0;
+            padding: 0;
+            width: auto;
+        }
+
+        .guardia-op-label:has(input:checked) {
+            color: #0b6bcb;
+            font-weight: 700;
+        }
     </style>
 </head>
 <body>

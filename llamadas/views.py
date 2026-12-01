@@ -2,6 +2,7 @@ import calendar
 import hmac
 import json
 import re
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -20,7 +21,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from .forms import ImportarLlamadasForm, InformeLlamadaForm
-from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .guardias import obtener_mapa_guardias, operador_para_registro
+from .models import EventoWhatsApp, Guardia, InformeLlamada, Operador, RegistroLlamada, SincronizacionNAS
 from .sync import abrir_audio_nas, importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
 from .whatsapp import (
     desconectar_instancia,
@@ -402,14 +404,23 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
             filter_params['day'] = day
         filter_query = urlencode(filter_params)
 
+        registros_objs = list(page_obj.object_list)
+        mapa_guardias = obtener_mapa_guardias(registros_objs)
+
         registros = []
-        for registro in page_obj.object_list:
+        for registro in registros_objs:
+            destino_str = format_extension(registro.numero_destino, only_operator=True)
+            if (registro.numero_destino or '').strip() in EXTENSIONES_OPERADORES:
+                op_guardia = operador_para_registro(registro, mapa_guardias)
+                if op_guardia:
+                    destino_str = op_guardia
+
             registros.append(
                 {
                     'id': registro.id,
                     'inicio': registro.inicio,
                     'numero_origen': format_extension(registro.numero_origen),
-                    'numero_destino': format_extension(registro.numero_destino, only_operator=True),
+                    'numero_destino': destino_str,
                     'estado': registro.get_estado_display(),
                     'estado_color': ESTADO_COLORES.get(registro.estado, '#0b6bcb'),
                     'duracion': format_minutes(registro.duracion_segundos),
@@ -532,9 +543,19 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
             return redirect('llamadas:stats')
         return super().handle_no_permission()
 
+    def _resolver_semana(self, semana_str):
+        base = timezone.localdate()
+        if semana_str:
+            try:
+                base = datetime.strptime(semana_str.strip(), '%Y-%m-%d').date()
+            except ValueError:
+                pass
+        lunes = base - timedelta(days=base.weekday())
+        return lunes
+
     def get(self, request):
         tab = request.GET.get('tab', 'sync').strip().lower()
-        if tab not in {'sync', 'whatsapp'}:
+        if tab not in {'sync', 'whatsapp', 'guardias'}:
             tab = 'sync'
 
         sync_qs = SincronizacionNAS.objects.all()
@@ -549,29 +570,114 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
             'error': 'Evolution API no esta configurada.',
         }
 
-        return render(
+        context = {
+            'tab': tab,
+            'sincronizaciones': page_obj.object_list,
+            'page_obj': page_obj,
+            'is_paginated': page_obj.paginator.num_pages > 1,
+            'total_registros': RegistroLlamada.objects.count(),
+            'total_syncs': sync_qs.count(),
+            'ultima_ok': SincronizacionNAS.objects.filter(
+                estado=SincronizacionNAS.Estado.OK,
+            ).first(),
+            'total_errores': SincronizacionNAS.objects.filter(
+                estado=SincronizacionNAS.Estado.ERROR,
+            ).count(),
+            'wa_estado': wa_estado,
+            'total_eventos_wa': EventoWhatsApp.objects.count(),
+            'total_llamadas_wa': EventoWhatsApp.objects.filter(
+                tipo=EventoWhatsApp.Tipo.LLAMADA,
+            ).count(),
+        }
+
+        if tab == 'guardias':
+            lunes = self._resolver_semana(request.GET.get('semana', ''))
+            dias = [lunes + timedelta(days=i) for i in range(7)]
+            operadores = list(Operador.objects.filter(activo=True).order_by('nombre_corto'))
+            guardias_qs = Guardia.objects.filter(fecha__in=dias).prefetch_related('operadores')
+            asignados = {
+                (g.fecha, g.turno): set(g.operadores.values_list('id', flat=True))
+                for g in guardias_qs
+            }
+            filas_turnos = []
+            for turno_code, turno_label in Guardia.Turno.choices:
+                celdas = []
+                for dia in dias:
+                    celdas.append(
+                        {
+                            'fecha': dia,
+                            'fecha_iso': dia.strftime('%Y-%m-%d'),
+                            'seleccionados': asignados.get((dia, turno_code), set()),
+                        }
+                    )
+                filas_turnos.append(
+                    {
+                        'code': turno_code,
+                        'label': turno_label,
+                        'celdas': celdas,
+                    }
+                )
+            context.update(
+                {
+                    'semana_lunes': lunes,
+                    'semana_domingo': dias[-1],
+                    'semana_anterior': (lunes - timedelta(days=7)).strftime('%Y-%m-%d'),
+                    'semana_siguiente': (lunes + timedelta(days=7)).strftime('%Y-%m-%d'),
+                    'dias_semana': dias,
+                    'filas_turnos': filas_turnos,
+                    'operadores': operadores,
+                }
+            )
+
+        return render(request, self.template_name, context)
+
+    def post(self, request):
+        accion = request.POST.get('accion', 'guardar_guardias')
+        semana_str = request.POST.get('semana', '')
+
+        if accion == 'agregar_operador':
+            corto = request.POST.get('nombre_corto', '').strip().upper()
+            apellido = request.POST.get('apellido', '').strip().upper()
+            nombre = request.POST.get('nombre', '').strip().upper()
+            cuil = request.POST.get('cuil', '').strip()
+            email = request.POST.get('email', '').strip()
+            if not corto or not apellido or not nombre:
+                messages.error(request, 'Completa alias, apellido y nombre del operador.')
+            else:
+                Operador.objects.update_or_create(
+                    nombre_corto=corto,
+                    defaults={
+                        'apellido': apellido,
+                        'nombre': nombre,
+                        'cuil': cuil,
+                        'email': email,
+                        'activo': True,
+                    },
+                )
+                messages.success(request, f'Operador {corto} guardado.')
+            return redirect(f'/llamadas/administracion/?tab=guardias&semana={semana_str}')
+
+        lunes = self._resolver_semana(semana_str)
+        dias = [lunes + timedelta(days=i) for i in range(7)]
+        valid_op_ids = set(Operador.objects.filter(activo=True).values_list('id', flat=True))
+
+        for dia in dias:
+            dia_iso = dia.strftime('%Y-%m-%d')
+            for turno_code, _label in Guardia.Turno.choices:
+                field_name = f'g_{dia_iso}_{turno_code}'
+                raw_ids = request.POST.getlist(field_name)
+                op_ids = [int(v) for v in raw_ids if v.isdigit() and int(v) in valid_op_ids]
+                if op_ids:
+                    guardia, _ = Guardia.objects.get_or_create(fecha=dia, turno=turno_code)
+                    guardia.operadores.set(op_ids)
+                else:
+                    Guardia.objects.filter(fecha=dia, turno=turno_code).delete()
+
+        messages.success(
             request,
-            self.template_name,
-            {
-                'tab': tab,
-                'sincronizaciones': page_obj.object_list,
-                'page_obj': page_obj,
-                'is_paginated': page_obj.paginator.num_pages > 1,
-                'total_registros': RegistroLlamada.objects.count(),
-                'total_syncs': sync_qs.count(),
-                'ultima_ok': SincronizacionNAS.objects.filter(
-                    estado=SincronizacionNAS.Estado.OK,
-                ).first(),
-                'total_errores': SincronizacionNAS.objects.filter(
-                    estado=SincronizacionNAS.Estado.ERROR,
-                ).count(),
-                'wa_estado': wa_estado,
-                'total_eventos_wa': EventoWhatsApp.objects.count(),
-                'total_llamadas_wa': EventoWhatsApp.objects.filter(
-                    tipo=EventoWhatsApp.Tipo.LLAMADA,
-                ).count(),
-            },
+            f'Guardias guardadas para la semana del {lunes:%d/%m/%Y} al {dias[-1]:%d/%m/%Y}.',
         )
+        return redirect(f'/llamadas/administracion/?tab=guardias&semana={lunes:%Y-%m-%d}')
 
 
 class WhatsAppEstadoApiView(LoginRequiredMixin, UserPassesTestMixin, View):

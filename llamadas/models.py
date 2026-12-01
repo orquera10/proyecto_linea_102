@@ -150,3 +150,47 @@ class EventoWhatsApp(models.Model):
 
     def __str__(self):
         return f'{self.fecha_hora:%Y-%m-%d %H:%M} - {self.get_tipo_display()} ({self.telefono})'
+
+
+class Operador(models.Model):
+    nombre_corto = models.CharField(max_length=40, unique=True)
+    apellido = models.CharField(max_length=120)
+    nombre = models.CharField(max_length=120)
+    cuil = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    activo = models.BooleanField(default=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['nombre_corto']
+        verbose_name = 'operador'
+        verbose_name_plural = 'operadores'
+
+    def __str__(self):
+        return f'{self.nombre_corto} ({self.apellido}, {self.nombre})'
+
+
+class Guardia(models.Model):
+    class Turno(models.TextChoices):
+        T07_13 = '07_13', '07 a 13'
+        T13_19 = '13_19', '13 a 19'
+        T19_01 = '19_01', '19 a 01'
+        T01_07 = '01_07', '01 a 07'
+
+    fecha = models.DateField()
+    turno = models.CharField(max_length=10, choices=Turno.choices)
+    operadores = models.ManyToManyField(Operador, related_name='guardias', blank=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-fecha', 'turno']
+        unique_together = ('fecha', 'turno')
+        verbose_name = 'guardia'
+        verbose_name_plural = 'guardias'
+        indexes = [
+            models.Index(fields=['fecha', 'turno']),
+        ]
+
+    def __str__(self):
+        nombres = ' / '.join(self.operadores.values_list('nombre_corto', flat=True))
+        return f'{self.fecha:%d/%m/%Y} {self.get_turno_display()} - {nombres or "Sin asignar"}'

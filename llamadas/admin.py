@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import EventoWhatsApp, InformeLlamada, RegistroLlamada, SincronizacionNAS
+from .models import EventoWhatsApp, Guardia, InformeLlamada, Operador, RegistroLlamada, SincronizacionNAS
 
 
 @admin.register(InformeLlamada)
@@ -74,3 +74,21 @@ class EventoWhatsAppAdmin(admin.ModelAdmin):
     list_filter = ('tipo', 'direccion', 'estado', 'es_video', 'fecha_hora')
     search_fields = ('telefono', 'id_evento')
     readonly_fields = ('creado',)
+
+
+@admin.register(Operador)
+class OperadorAdmin(admin.ModelAdmin):
+    list_display = ('nombre_corto', 'apellido', 'nombre', 'cuil', 'email', 'activo')
+    list_filter = ('activo',)
+    search_fields = ('nombre_corto', 'apellido', 'nombre', 'cuil', 'email')
+
+
+@admin.register(Guardia)
+class GuardiaAdmin(admin.ModelAdmin):
+    list_display = ('fecha', 'turno', 'lista_operadores')
+    list_filter = ('turno', 'fecha')
+    filter_horizontal = ('operadores',)
+
+    @admin.display(description='Operadores')
+    def lista_operadores(self, obj):
+        return ' / '.join(obj.operadores.values_list('nombre_corto', flat=True)) or '-'
