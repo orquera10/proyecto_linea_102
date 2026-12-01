@@ -109,6 +109,16 @@ class SincronizacionNAS(models.Model):
         return f'{self.iniciada:%Y-%m-%d %H:%M} ({self.get_estado_display()}) +{self.registros_creados}'
 
 
+class IdentidadWhatsApp(models.Model):
+    lid = models.CharField(max_length=120)
+    telefono = models.CharField(max_length=60)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['lid', 'telefono'], name='wa_lid_telefono_unico'),
+        ]
+
+
 class EventoWhatsApp(models.Model):
     class Tipo(models.TextChoices):
         LLAMADA = 'llamada', 'Llamada'
@@ -133,6 +143,7 @@ class EventoWhatsApp(models.Model):
     tipo = models.CharField(max_length=20, choices=Tipo.choices, default=Tipo.MENSAJE)
     direccion = models.CharField(max_length=15, choices=Direccion.choices, default=Direccion.ENTRANTE)
     telefono = models.CharField(max_length=60, blank=True)
+    lid = models.CharField(max_length=120, blank=True, default='')
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.RECIBIDA)
     es_video = models.BooleanField(default=False)
     fecha_hora = models.DateTimeField()

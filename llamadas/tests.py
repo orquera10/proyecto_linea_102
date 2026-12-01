@@ -96,6 +96,7 @@ class InformeLlamadaTests(TestCase):
         item = {'id': 'entrante', 'from': '333@lid'}
         procesar_webhook_evolution({'event': 'call', 'data': item})
         self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').telefono, '')
+        self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').lid, '333@lid')
         item.update(fromPn='444@s.whatsapp.net', status='accept')
         procesar_webhook_evolution({'event': 'call', 'data': item})
         self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').telefono, '444')
@@ -109,6 +110,20 @@ class InformeLlamadaTests(TestCase):
         ]}}
         procesar_webhook_evolution({'event': 'call', 'data': {'id': 'c', 'from': '333@lid'}})
         self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:c').telefono, '444')
+
+    @override_settings(EVOLUTION_API_URL='')
+    def test_mensaje_asocia_lid_a_llamadas_anteriores_y_nuevas(self):
+        def llamada(id_evento, lid):
+            procesar_webhook_evolution({'event': 'call', 'data': {'id': id_evento, 'from': lid}})
+
+        llamada('antes', '333@lid')
+        llamada('otra', '555@lid')
+        mensaje = {'key': {'id': 'msg1', 'remoteJid': '444@s.whatsapp.net', 'remoteJidAlt': '333@lid'}}
+        procesar_webhook_evolution({'event': 'messages.upsert', 'data': mensaje})
+        llamada('despues', '333@lid')
+        for evento in ('call:antes', 'call:despues'):
+            self.assertEqual(EventoWhatsApp.objects.get(id_evento=evento).telefono, '444')
+        self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:otra').telefono, '')
 
     def test_whatsapp_webhook_and_channel_stats(self):
         with override_settings(WHATSAPP_WEBHOOK_TOKEN='secret-token'):

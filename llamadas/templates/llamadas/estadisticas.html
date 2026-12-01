@@ -168,6 +168,7 @@
                             <th>Tipo</th>
                             <th>Direccion</th>
                             <th>Telefono</th>
+                            <th>Identificador (LID)</th>
                             <th>Estado</th>
                         </tr>
                     </thead>
@@ -178,6 +179,7 @@
                                 <td><span class="badge status-badge" style="background: {{ ev.tipo_color }};">{{ ev.tipo }}</span></td>
                                 <td>{{ ev.direccion }}</td>
                                 <td>{{ ev.telefono|default:"Sin número disponible" }}</td>
+                                <td>{{ ev.lid|default:"—" }}</td>
                                 <td><span class="badge status-badge" style="background: {{ ev.estado_color }};">{{ ev.estado }}</span></td>
                             </tr>
                         {% endfor %}

@@ -7,7 +7,7 @@ from datetime import datetime, timezone as dt_timezone
 from django.conf import settings
 from django.utils import timezone
 
-from .models import EventoWhatsApp
+from .models import EventoWhatsApp, IdentidadWhatsApp
 
 
 def evolution_configurado():
@@ -220,7 +220,28 @@ def _numero_contacto(*candidatos):
     return ''
 
 
+def _lid_contacto(*candidatos):
+    for jid in candidatos:
+        if isinstance(jid, str) and jid.endswith('@lid') and len(jid) <= 120:
+            return jid
+    return ''
+
+
+def _numeros_conocidos(lid):
+    return list(IdentidadWhatsApp.objects.filter(lid=lid).values_list('telefono', flat=True)[:2])
+
+
+def _completar_por_lid(lid):
+    numeros = _numeros_conocidos(lid)
+    if len(numeros) == 1:
+        EventoWhatsApp.objects.filter(lid=lid, telefono='').update(telefono=numeros[0])
+
+
 def _resolver_lid_llamada(lid):
+    if lid:
+        conocidos = _numeros_conocidos(lid)
+        if conocidos:
+            return conocidos[0] if len(conocidos) == 1 else ''
     if not lid or not evolution_configurado():
         return ''
     instancia = urllib.parse.quote(settings.EVOLUTION_INSTANCE_NAME, safe='')
@@ -313,9 +334,8 @@ def procesar_webhook_evolution(payload):
                 item.get(extremo + 'Pn'), item.get(extremo), item.get('remoteJidAlt'),
                 item.get('chatId'), item.get('remoteJid'),
             )
+            lid = _lid_contacto(item.get(extremo), item.get('chatId'), item.get('remoteJid'), item.get('remoteJidAlt'))
             if not telefono:
-                lid = next((jid for jid in (item.get(extremo), item.get('chatId'), item.get('remoteJid'))
-                            if isinstance(jid, str) and jid.endswith('@lid')), '')
                 telefono = _resolver_lid_llamada(lid)
             if telefono and telefono == propio:
                 telefono = ''
@@ -330,6 +350,7 @@ def procesar_webhook_evolution(payload):
                     'tipo': EventoWhatsApp.Tipo.LLAMADA,
                     'direccion': EventoWhatsApp.Direccion.SALIENTE if saliente else EventoWhatsApp.Direccion.ENTRANTE,
                     'telefono': telefono,
+                    'lid': lid,
                     'estado': estado,
                     'es_video': es_video,
                     'fecha_hora': fecha_hora,
@@ -339,6 +360,8 @@ def procesar_webhook_evolution(payload):
                 guardados += 1
             else:
                 cambios = {}
+                if lid and (saliente or obj.direccion == EventoWhatsApp.Direccion.ENTRANTE):
+                    cambios['lid'] = lid
                 if saliente:
                     cambios['direccion'] = EventoWhatsApp.Direccion.SALIENTE
                 if telefono and (saliente or obj.direccion == EventoWhatsApp.Direccion.ENTRANTE):
@@ -347,11 +370,14 @@ def procesar_webhook_evolution(payload):
                     cambios['estado'] = estado
                 if cambios:
                     EventoWhatsApp.objects.filter(pk=obj.pk).update(**cambios)
+            if lid and not telefono:
+                _completar_por_lid(lid)
         return {'guardados': guardados}
 
     if event in {'messages.upsert', 'messages_upsert', 'messages.set', 'messages_set'}:
         items = data if isinstance(data, list) else [data]
         candidatos = {}
+        asociaciones = set()
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -363,6 +389,9 @@ def procesar_webhook_evolution(payload):
                 continue
             from_me = bool(key.get('fromMe'))
             telefono = _numero_contacto(remote_jid, remote_alt)
+            lid = _lid_contacto(remote_jid, remote_alt)
+            if telefono and lid:
+                asociaciones.add((lid, telefono))
             msg_payload = item.get('message') or {}
             tipo = _detectar_tipo_mensaje(msg_payload)
             stub_type = item.get('messageStubType')
@@ -391,6 +420,7 @@ def procesar_webhook_evolution(payload):
                     tipo=tipo,
                     direccion=direccion,
                     telefono=telefono,
+                    lid=lid,
                     estado=estado,
                     es_video=es_video,
                     fecha_hora=fecha_hora,
@@ -408,6 +438,13 @@ def procesar_webhook_evolution(payload):
         nuevos = [obj for eid, obj in candidatos.items() if eid not in existentes]
         if nuevos:
             EventoWhatsApp.objects.bulk_create(nuevos, batch_size=500, ignore_conflicts=True)
+        if asociaciones:
+            IdentidadWhatsApp.objects.bulk_create(
+                [IdentidadWhatsApp(lid=lid, telefono=tel) for lid, tel in asociaciones],
+                batch_size=500, ignore_conflicts=True,
+            )
+        for lid in {obj.lid for obj in candidatos.values() if obj.lid} | {lid for lid, _ in asociaciones}:
+            _completar_por_lid(lid)
         return {'guardados': len(nuevos)}
 
     return {'guardados': 0}

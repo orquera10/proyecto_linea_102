@@ -277,6 +277,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'tipo_color': WA_TIPO_COLORES.get(ev.tipo, '#0b6bcb'),
                 'direccion': ev.get_direccion_display(),
                 'telefono': ev.telefono,
+                'lid': ev.lid,
                 'estado': ev.get_estado_display(),
                 'estado_color': WA_ESTADO_COLORES.get(ev.estado, '#0b6bcb'),
             }
