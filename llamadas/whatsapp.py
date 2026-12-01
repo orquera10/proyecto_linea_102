@@ -69,6 +69,7 @@ def _configurar_webhook_instancia(instance_name):
                 'webhookBase64': False,
                 'events': [
                     'CALL',
+                    'MESSAGES_SET',
                     'MESSAGES_UPSERT',
                     'CONNECTION_UPDATE',
                 ],
@@ -157,7 +158,7 @@ def solicitar_qr_instancia():
                     'url': target_url,
                     'byEvents': False,
                     'base64': False,
-                    'events': ['CALL', 'MESSAGES_UPSERT', 'CONNECTION_UPDATE'],
+                    'events': ['CALL', 'MESSAGES_SET', 'MESSAGES_UPSERT', 'CONNECTION_UPDATE'],
                 }
             status_code, data = _evo_request('POST', '/instance/create', payload=create_payload)
             qr_data = (data.get('qrcode') or {}).get('base64') or data.get('base64') or ''
@@ -221,6 +222,8 @@ def _parse_timestamp(ts_value):
 def _detectar_tipo_mensaje(message_dict):
     if not isinstance(message_dict, dict):
         return EventoWhatsApp.Tipo.OTRO
+    if 'callLogMesssage' in message_dict or 'call' in message_dict or 'bcallMessage' in message_dict:
+        return EventoWhatsApp.Tipo.LLAMADA
     if 'audioMessage' in message_dict or 'pttMessage' in message_dict:
         return EventoWhatsApp.Tipo.AUDIO
     if 'imageMessage' in message_dict:
@@ -288,44 +291,66 @@ def procesar_webhook_evolution(payload):
                 obj.save(update_fields=['estado'])
         return {'guardados': guardados}
 
-    if event in {'messages.upsert', 'messages_upsert'}:
+    if event in {'messages.upsert', 'messages_upsert', 'messages.set', 'messages_set'}:
         items = data if isinstance(data, list) else [data]
+        candidatos = {}
         for item in items:
             if not isinstance(item, dict):
                 continue
             key = item.get('key') or {}
             msg_id = str(key.get('id') or '').strip()
             remote_jid = str(key.get('remoteJid') or '').strip()
+            remote_alt = str(key.get('remoteJidAlt') or '').strip()
             if not msg_id or remote_jid.endswith('@g.us') or remote_jid == 'status@broadcast':
                 continue
+            jid_efectivo = remote_alt if (remote_jid.endswith('@lid') and remote_alt) else remote_jid
             from_me = bool(key.get('fromMe'))
-            telefono = _limpiar_telefono(remote_jid)
-            tipo = _detectar_tipo_mensaje(item.get('message') or {})
+            telefono = _limpiar_telefono(jid_efectivo)
+            msg_payload = item.get('message') or {}
+            tipo = _detectar_tipo_mensaje(msg_payload)
+            stub_type = item.get('messageStubType')
+            if stub_type in {40, 41, 45, 46, 'CALL_MISSED_VOICE', 'CALL_MISSED_VIDEO'}:
+                tipo = EventoWhatsApp.Tipo.LLAMADA
             direccion = (
                 EventoWhatsApp.Direccion.SALIENTE
                 if from_me
                 else EventoWhatsApp.Direccion.ENTRANTE
             )
-            estado = (
-                EventoWhatsApp.Estado.ENVIADO
-                if from_me
-                else EventoWhatsApp.Estado.RECIBIDA
-            )
+            if tipo == EventoWhatsApp.Tipo.LLAMADA and stub_type in {40, 41, 45, 46, 'CALL_MISSED_VOICE', 'CALL_MISSED_VIDEO'}:
+                estado = EventoWhatsApp.Estado.PERDIDA
+            else:
+                estado = (
+                    EventoWhatsApp.Estado.ENVIADO
+                    if from_me
+                    else EventoWhatsApp.Estado.RECIBIDA
+                )
+            es_video = stub_type in {41, 46, 'CALL_MISSED_VIDEO'}
             fecha_hora = _parse_timestamp(item.get('messageTimestamp'))
 
-            _, created = EventoWhatsApp.objects.get_or_create(
-                id_evento=f'msg:{msg_id}',
-                defaults={
-                    'tipo': tipo,
-                    'direccion': direccion,
-                    'telefono': telefono,
-                    'estado': estado,
-                    'es_video': False,
-                    'fecha_hora': fecha_hora,
-                },
+            ev_id = f'msg:{msg_id}'
+            if ev_id not in candidatos:
+                candidatos[ev_id] = EventoWhatsApp(
+                    id_evento=ev_id,
+                    tipo=tipo,
+                    direccion=direccion,
+                    telefono=telefono,
+                    estado=estado,
+                    es_video=es_video,
+                    fecha_hora=fecha_hora,
+                )
+
+        if not candidatos:
+            return {'guardados': 0}
+
+        ids = list(candidatos.keys())
+        existentes = set()
+        for i in range(0, len(ids), 500):
+            existentes.update(
+                EventoWhatsApp.objects.filter(id_evento__in=ids[i : i + 500]).values_list('id_evento', flat=True)
             )
-            if created:
-                guardados += 1
-        return {'guardados': guardados}
+        nuevos = [obj for eid, obj in candidatos.items() if eid not in existentes]
+        if nuevos:
+            EventoWhatsApp.objects.bulk_create(nuevos, batch_size=500, ignore_conflicts=True)
+        return {'guardados': len(nuevos)}
 
     return {'guardados': 0}
