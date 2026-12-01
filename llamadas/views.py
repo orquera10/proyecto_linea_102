@@ -410,10 +410,12 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         registros = []
         for registro in registros_objs:
             destino_str = format_extension(registro.numero_destino, only_operator=True)
+            destino_operadores = []
             if (registro.numero_destino or '').strip() in EXTENSIONES_OPERADORES:
-                op_guardia = operador_para_registro(registro, mapa_guardias)
-                if op_guardia:
-                    destino_str = op_guardia
+                guardia_info = operador_para_registro(registro, mapa_guardias)
+                if guardia_info:
+                    destino_str = guardia_info['texto']
+                    destino_operadores = guardia_info['operadores']
 
             registros.append(
                 {
@@ -421,6 +423,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                     'inicio': registro.inicio,
                     'numero_origen': format_extension(registro.numero_origen),
                     'numero_destino': destino_str,
+                    'destino_operadores': destino_operadores,
                     'estado': registro.get_estado_display(),
                     'estado_color': ESTADO_COLORES.get(registro.estado, '#0b6bcb'),
                     'duracion': format_minutes(registro.duracion_segundos),
@@ -594,6 +597,7 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
             lunes = self._resolver_semana(request.GET.get('semana', ''))
             dias = [lunes + timedelta(days=i) for i in range(7)]
             operadores = list(Operador.objects.filter(activo=True).order_by('nombre_corto'))
+            todos_operadores = list(Operador.objects.all().order_by('-activo', 'nombre_corto'))
             guardias_qs = Guardia.objects.filter(fecha__in=dias).prefetch_related('operadores')
             asignados = {
                 (g.fecha, g.turno): set(g.operadores.values_list('id', flat=True))
@@ -626,6 +630,7 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
                     'dias_semana': dias,
                     'filas_turnos': filas_turnos,
                     'operadores': operadores,
+                    'todos_operadores': todos_operadores,
                 }
             )
 
@@ -634,6 +639,7 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
     def post(self, request):
         accion = request.POST.get('accion', 'guardar_guardias')
         semana_str = request.POST.get('semana', '')
+        redirect_url = f'/llamadas/administracion/?tab=guardias&semana={semana_str}'
 
         if accion == 'agregar_operador':
             corto = request.POST.get('nombre_corto', '').strip().upper()
@@ -655,7 +661,46 @@ class AdministracionView(LoginRequiredMixin, UserPassesTestMixin, View):
                     },
                 )
                 messages.success(request, f'Operador {corto} guardado.')
-            return redirect(f'/llamadas/administracion/?tab=guardias&semana={semana_str}')
+            return redirect(redirect_url)
+
+        if accion == 'editar_operador':
+            op_id = request.POST.get('operador_id', '').strip()
+            op = get_object_or_404(Operador, pk=op_id)
+            corto = request.POST.get('nombre_corto', '').strip().upper()
+            apellido = request.POST.get('apellido', '').strip().upper()
+            nombre = request.POST.get('nombre', '').strip().upper()
+            cuil = request.POST.get('cuil', '').strip()
+            email = request.POST.get('email', '').strip()
+            activo = request.POST.get('activo') == 'on'
+            if not corto or not apellido or not nombre:
+                messages.error(request, 'Completa alias, apellido y nombre del operador.')
+            elif Operador.objects.exclude(pk=op.pk).filter(nombre_corto=corto).exists():
+                messages.error(request, f'Ya existe otro operador con el alias {corto}.')
+            else:
+                op.nombre_corto = corto
+                op.apellido = apellido
+                op.nombre = nombre
+                op.cuil = cuil
+                op.email = email
+                op.activo = activo
+                op.save()
+                messages.success(request, f'Operador {corto} actualizado.')
+            return redirect(redirect_url)
+
+        if accion == 'toggle_operador':
+            op = get_object_or_404(Operador, pk=request.POST.get('operador_id', '').strip())
+            op.activo = not op.activo
+            op.save(update_fields=['activo'])
+            estado_txt = 'activado' if op.activo else 'desactivado'
+            messages.success(request, f'Operador {op.nombre_corto} {estado_txt}.')
+            return redirect(redirect_url)
+
+        if accion == 'eliminar_operador':
+            op = get_object_or_404(Operador, pk=request.POST.get('operador_id', '').strip())
+            nombre_op = op.nombre_corto
+            op.delete()
+            messages.success(request, f'Operador {nombre_op} eliminado.')
+            return redirect(redirect_url)
 
         lunes = self._resolver_semana(semana_str)
         dias = [lunes + timedelta(days=i) for i in range(7)]

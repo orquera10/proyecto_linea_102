@@ -25,7 +25,7 @@ def fecha_y_turno_para_dt(dt):
 
 
 def obtener_mapa_guardias(registros):
-    """Carga en bloque las guardias de los registros dados: {(fecha, turno): 'OP1 / OP2'}."""
+    """Carga en bloque las guardias de los registros dados: {(fecha, turno): {'texto': ..., 'operadores': [...], 'turno_label': ...}}."""
     fechas = set()
     for reg in registros:
         fecha, _turno = fecha_y_turno_para_dt(reg.inicio)
@@ -42,14 +42,31 @@ def obtener_mapa_guardias(registros):
         .order_by('fecha', 'turno')
     )
     for g in guardias:
-        nombres = [op.nombre_corto for op in g.operadores.all() if op.activo]
-        if nombres:
-            mapa[(g.fecha, g.turno)] = ' / '.join(nombres)
+        ops = [
+            {
+                'id': op.id,
+                'nombre_corto': op.nombre_corto,
+                'apellido': op.apellido,
+                'nombre': op.nombre,
+                'cuil': op.cuil or '-',
+                'email': op.email or '-',
+                'turno': g.get_turno_display(),
+                'fecha': f'{g.fecha:%d/%m/%Y}',
+            }
+            for op in g.operadores.all()
+            if op.activo
+        ]
+        if ops:
+            mapa[(g.fecha, g.turno)] = {
+                'texto': ' / '.join(op['nombre_corto'] for op in ops),
+                'operadores': ops,
+                'turno_label': g.get_turno_display(),
+            }
     return mapa
 
 
 def operador_para_registro(registro, mapa_guardias):
-    """Devuelve el nombre del operador de guardia si existe para esa fecha/turno, o None."""
+    """Devuelve el dict de guardia {'texto', 'operadores', 'turno_label'} si existe, o None."""
     fecha, turno = fecha_y_turno_para_dt(registro.inicio)
     if not fecha or not turno:
         return None

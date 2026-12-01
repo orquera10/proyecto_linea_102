@@ -102,7 +102,9 @@
         </form>
 
         <section class="chart-panel" style="margin-top: 24px;">
-            <h2>Operadores activos ({{ operadores|length }})</h2>
+            <div class="actions">
+                <h2 style="margin: 0;">Operadores ({{ todos_operadores|length }})</h2>
+            </div>
             <div class="records-panel" style="margin-top: 8px;">
                 <table class="table">
                     <thead>
@@ -111,15 +113,62 @@
                             <th>Apellido y Nombre</th>
                             <th>CUIL</th>
                             <th>Email</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for op in operadores %}
+                        {% for op in todos_operadores %}
                             <tr>
                                 <td><strong>{{ op.nombre_corto }}</strong></td>
                                 <td>{{ op.apellido }}, {{ op.nombre }}</td>
                                 <td>{{ op.cuil|default:"-" }}</td>
                                 <td>{{ op.email|default:"-" }}</td>
+                                <td>
+                                    <span
+                                        class="badge status-badge"
+                                        style="background: {% if op.activo %}#17633a{% else %}#64748b{% endif %};"
+                                    >
+                                        {% if op.activo %}Activo{% else %}Inactivo{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="crud-actions">
+                                        <button
+                                            type="button"
+                                            class="btn-sm open-edit-op"
+                                            data-id="{{ op.id }}"
+                                            data-corto="{{ op.nombre_corto }}"
+                                            data-apellido="{{ op.apellido }}"
+                                            data-nombre="{{ op.nombre }}"
+                                            data-cuil="{{ op.cuil }}"
+                                            data-email="{{ op.email }}"
+                                            data-activo="{% if op.activo %}1{% else %}0{% endif %}"
+                                        >
+                                            Editar
+                                        </button>
+                                        <form method="post" style="margin: 0;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="accion" value="toggle_operador">
+                                            <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
+                                            <input type="hidden" name="operador_id" value="{{ op.id }}">
+                                            <button type="submit" class="btn-sm btn-secondary">
+                                                {% if op.activo %}Desactivar{% else %}Activar{% endif %}
+                                            </button>
+                                        </form>
+                                        <form
+                                            method="post"
+                                            style="margin: 0;"
+                                            onsubmit="return confirm('¿Eliminar al operador {{ op.nombre_corto }}?');"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="accion" value="eliminar_operador">
+                                            <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
+                                            <input type="hidden" name="operador_id" value="{{ op.id }}">
+                                            <button type="submit" class="btn-sm button-danger">Eliminar</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -158,6 +207,67 @@
                 </form>
             </details>
         </section>
+
+        <dialog id="edit-op-modal" class="call-modal" aria-labelledby="edit-op-title">
+            <div class="call-modal-header">
+                <h3 id="edit-op-title">Editar operador</h3>
+                <button type="button" id="edit-op-close" class="call-modal-close" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="call-modal-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="editar_operador">
+                    <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
+                    <input type="hidden" name="operador_id" id="edit-op-id">
+
+                    <label for="edit-op-corto">Alias en guardia</label>
+                    <input id="edit-op-corto" name="nombre_corto" required>
+
+                    <label for="edit-op-apellido">Apellido</label>
+                    <input id="edit-op-apellido" name="apellido" required>
+
+                    <label for="edit-op-nombre">Nombre</label>
+                    <input id="edit-op-nombre" name="nombre" required>
+
+                    <label for="edit-op-cuil">CUIL</label>
+                    <input id="edit-op-cuil" name="cuil">
+
+                    <label for="edit-op-email">Email</label>
+                    <input id="edit-op-email" name="email" type="email">
+
+                    <label class="guardia-op-label" style="margin-top: 14px; font-size: 14px;">
+                        <input type="checkbox" id="edit-op-activo" name="activo">
+                        <span>Operador activo</span>
+                    </label>
+
+                    <div class="actions" style="margin-top: 18px; margin-bottom: 0; justify-content: flex-end;">
+                        <button type="button" id="edit-op-cancel" class="btn-secondary" style="margin-top: 0;">Cancelar</button>
+                        <button type="submit" style="margin-top: 0;">Guardar cambios</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
+
+        <script>
+            const editModal = document.getElementById('edit-op-modal');
+            document.querySelectorAll('.open-edit-op').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    document.getElementById('edit-op-id').value = btn.dataset.id;
+                    document.getElementById('edit-op-corto').value = btn.dataset.corto;
+                    document.getElementById('edit-op-apellido').value = btn.dataset.apellido;
+                    document.getElementById('edit-op-nombre').value = btn.dataset.nombre;
+                    document.getElementById('edit-op-cuil').value = btn.dataset.cuil || '';
+                    document.getElementById('edit-op-email').value = btn.dataset.email || '';
+                    document.getElementById('edit-op-activo').checked = btn.dataset.activo === '1';
+                    editModal.showModal();
+                });
+            });
+            document.getElementById('edit-op-close').addEventListener('click', () => editModal.close());
+            document.getElementById('edit-op-cancel').addEventListener('click', () => editModal.close());
+            editModal.addEventListener('click', (ev) => {
+                if (ev.target === editModal) editModal.close();
+            });
+        </script>
     {% elif tab == 'whatsapp' %}
         <div class="summary-grid">
             <div class="summary-item">

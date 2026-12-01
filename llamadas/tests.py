@@ -149,11 +149,75 @@ class InformeLlamadaTests(TestCase):
         )
 
         resp_con = self.client.get(reverse('llamadas:stats'), {'year': 2026, 'month': 11, 'day': 3})
-        self.assertContains(resp_con, 'DAIANA / PAOLA')
+        self.assertContains(resp_con, 'open-operator-modal')
+        self.assertContains(resp_con, 'DAIANA')
+        self.assertContains(resp_con, 'PAOLA')
+        self.assertContains(resp_con, '27377314625')
         self.assertNotContains(resp_con, 'Operador 1')
 
         resp_sin = self.client.get(reverse('llamadas:stats'), {'year': 2025, 'month': 2, 'day': 10})
         self.assertContains(resp_sin, 'Operador 1')
+
+    def test_admin_crud_operadores(self):
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+        # Crear
+        self.client.post(
+            reverse('llamadas:admin_panel'),
+            {
+                'accion': 'agregar_operador',
+                'semana': '2026-12-01',
+                'nombre_corto': 'MARCOS',
+                'apellido': 'PEREZ',
+                'nombre': 'MARCOS',
+                'cuil': '20301234567',
+                'email': 'marcos@example.com',
+            },
+        )
+        op = Operador.objects.get(nombre_corto='MARCOS')
+
+        # Editar
+        self.client.post(
+            reverse('llamadas:admin_panel'),
+            {
+                'accion': 'editar_operador',
+                'semana': '2026-12-01',
+                'operador_id': str(op.id),
+                'nombre_corto': 'MARCOS',
+                'apellido': 'PEREZ GOMEZ',
+                'nombre': 'MARCOS ANTONIO',
+                'cuil': '20301234567',
+                'email': 'marcos2@example.com',
+                'activo': 'on',
+            },
+        )
+        op.refresh_from_db()
+        self.assertEqual(op.apellido, 'PEREZ GOMEZ')
+
+        # Desactivar
+        self.client.post(
+            reverse('llamadas:admin_panel'),
+            {
+                'accion': 'toggle_operador',
+                'semana': '2026-12-01',
+                'operador_id': str(op.id),
+            },
+        )
+        op.refresh_from_db()
+        self.assertFalse(op.activo)
+
+        # Eliminar
+        self.client.post(
+            reverse('llamadas:admin_panel'),
+            {
+                'accion': 'eliminar_operador',
+                'semana': '2026-12-01',
+                'operador_id': str(op.id),
+            },
+        )
+        self.assertFalse(Operador.objects.filter(pk=op.id).exists())
 
     def test_admin_puede_guardar_guardias_semanales(self):
         self.user.is_staff = True

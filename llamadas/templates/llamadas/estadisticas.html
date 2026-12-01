@@ -303,7 +303,27 @@
                         <tr>
                             <td>{{ registro.inicio|date:"d/m/Y H:i" }}</td>
                             <td>{{ registro.numero_origen|default:"-" }}</td>
-                            <td>{{ registro.numero_destino|default:"-" }}</td>
+                            <td>
+                                {% if registro.destino_operadores %}
+                                    {% for op in registro.destino_operadores %}
+                                        <button
+                                            type="button"
+                                            class="operator-chip open-operator-modal"
+                                            data-corto="{{ op.nombre_corto }}"
+                                            data-nombre-completo="{{ op.apellido }}, {{ op.nombre }}"
+                                            data-cuil="{{ op.cuil }}"
+                                            data-email="{{ op.email }}"
+                                            data-turno="{{ op.turno }}"
+                                            data-fecha="{{ op.fecha }}"
+                                            title="Ver datos de {{ op.nombre_corto }}"
+                                        >
+                                            {{ op.nombre_corto }}
+                                        </button>
+                                    {% endfor %}
+                                {% else %}
+                                    {{ registro.numero_destino|default:"-" }}
+                                {% endif %}
+                            </td>
                             <td><span class="badge status-badge" style="background: {{ registro.estado_color }};">{{ registro.estado }}</span></td>
                             <td>{{ registro.duracion }}</td>
                             <td>{{ registro.conversacion }}</td>
@@ -441,6 +461,37 @@
     </div>
 </dialog>
 
+<dialog id="operator-detail-modal" class="call-modal" aria-labelledby="op-modal-title">
+    <div class="call-modal-header">
+        <h3 id="op-modal-title">Datos del operador</h3>
+        <button type="button" id="op-modal-close" class="call-modal-close" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="call-modal-body">
+        <dl class="call-meta-grid" style="margin-bottom: 0;">
+            <div class="call-meta-item">
+                <dt>Alias en guardia</dt>
+                <dd id="op-modal-corto">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Guardia</dt>
+                <dd id="op-modal-guardia">-</dd>
+            </div>
+            <div class="call-meta-item" style="grid-column: 1 / -1;">
+                <dt>Apellido y Nombre</dt>
+                <dd id="op-modal-nombre">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>CUIL</dt>
+                <dd id="op-modal-cuil">-</dd>
+            </div>
+            <div class="call-meta-item">
+                <dt>Email</dt>
+                <dd id="op-modal-email">-</dd>
+            </div>
+        </dl>
+    </div>
+</dialog>
+
 <script>
     const statsFilterForm = document.getElementById('stats-filter-form');
 
@@ -561,5 +612,28 @@
             modal.close();
         }
     });
+
+    const opModal = document.getElementById('operator-detail-modal');
+    const opModalClose = document.getElementById('op-modal-close');
+    document.querySelectorAll('.open-operator-modal').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.getElementById('op-modal-corto').textContent = btn.dataset.corto;
+            document.getElementById('op-modal-guardia').textContent = `${btn.dataset.fecha} (${btn.dataset.turno})`;
+            document.getElementById('op-modal-nombre').textContent = btn.dataset.nombreCompleto;
+            document.getElementById('op-modal-cuil').textContent = btn.dataset.cuil || '-';
+            document.getElementById('op-modal-email').textContent = btn.dataset.email || '-';
+            opModal.showModal();
+        });
+    });
+    if (opModalClose) {
+        opModalClose.addEventListener('click', () => opModal.close());
+    }
+    if (opModal) {
+        opModal.addEventListener('click', (ev) => {
+            if (ev.target === opModal) {
+                opModal.close();
+            }
+        });
+    }
 </script>
 {% endblock %}
