@@ -276,7 +276,7 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'tipo': f'{ev.get_tipo_display()} (Video)' if ev.es_video else ev.get_tipo_display(),
                 'tipo_color': WA_TIPO_COLORES.get(ev.tipo, '#0b6bcb'),
                 'direccion': ev.get_direccion_display(),
-                'telefono': ev.telefono or '-',
+                'telefono': ev.telefono,
                 'estado': ev.get_estado_display(),
                 'estado_color': WA_ESTADO_COLORES.get(ev.estado, '#0b6bcb'),
             }

@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -98,6 +99,16 @@ class InformeLlamadaTests(TestCase):
         item.update(fromPn='444@s.whatsapp.net', status='accept')
         procesar_webhook_evolution({'event': 'call', 'data': item})
         self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').telefono, '444')
+
+    @override_settings(EVOLUTION_API_URL='https://example.invalid', EVOLUTION_API_KEY='test')
+    @patch('llamadas.whatsapp._evo_request')
+    def test_resuelve_numero_por_par_del_mismo_lid(self, api):
+        api.return_value = 200, {'messages': {'records': [
+            {'key': {'remoteJid': '888@lid', 'remoteJidAlt': '999@s.whatsapp.net'}},
+            {'key': {'remoteJid': '333@lid', 'remoteJidAlt': '444@s.whatsapp.net'}},
+        ]}}
+        procesar_webhook_evolution({'event': 'call', 'data': {'id': 'c', 'from': '333@lid'}})
+        self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:c').telefono, '444')
 
     def test_whatsapp_webhook_and_channel_stats(self):
         with override_settings(WHATSAPP_WEBHOOK_TOKEN='secret-token'):

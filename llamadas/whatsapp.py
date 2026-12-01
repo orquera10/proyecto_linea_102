@@ -220,6 +220,31 @@ def _numero_contacto(*candidatos):
     return ''
 
 
+def _resolver_lid_llamada(lid):
+    if not lid or not evolution_configurado():
+        return ''
+    instancia = urllib.parse.quote(settings.EVOLUTION_INSTANCE_NAME, safe='')
+    try:
+        status, data = _evo_request('POST', f'/chat/findMessages/{instancia}', {
+            'where': {'key': {'remoteJid': lid}}, 'page': 1, 'offset': 10,
+        }, timeout=3)
+    except (OSError, ValueError):
+        return ''
+    if status != 200 or not isinstance(data, dict):
+        return ''
+    mensajes = data.get('messages')
+    numeros = set()
+    for mensaje in (mensajes.get('records') or []) if isinstance(mensajes, dict) else []:
+        key = mensaje.get('key') if isinstance(mensaje, dict) else None
+        if isinstance(key, dict):
+            par = (key.get('remoteJid'), key.get('remoteJidAlt'))
+            if lid in par:
+                numero = _numero_contacto(*par)
+                if numero:
+                    numeros.add(numero)
+    return numeros.pop() if len(numeros) == 1 else ''
+
+
 def _parse_timestamp(ts_value):
     try:
         ts = int(ts_value)
@@ -288,6 +313,10 @@ def procesar_webhook_evolution(payload):
                 item.get(extremo + 'Pn'), item.get(extremo), item.get('remoteJidAlt'),
                 item.get('chatId'), item.get('remoteJid'),
             )
+            if not telefono:
+                lid = next((jid for jid in (item.get(extremo), item.get('chatId'), item.get('remoteJid'))
+                            if isinstance(jid, str) and jid.endswith('@lid')), '')
+                telefono = _resolver_lid_llamada(lid)
             if telefono and telefono == propio:
                 telefono = ''
             if saliente and estado == EventoWhatsApp.Estado.RECIBIDA:
