@@ -103,13 +103,23 @@
 
         <section class="chart-panel" style="margin-top: 24px;">
             <div class="actions">
-                <h2 style="margin: 0;">Operadores ({{ todos_operadores|length }})</h2>
+                <div>
+                    <h2 style="margin: 0;">Operadores ({{ todos_operadores|length }})</h2>
+                </div>
+                <button type="button" id="open-create-op" class="btn-add-op">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                    <span>Nuevo operador</span>
+                </button>
             </div>
+
             <div class="records-panel" style="margin-top: 8px;">
-                <table class="table">
+                <table class="table operators-table">
                     <thead>
                         <tr>
-                            <th>Alias en guardia</th>
+                            <th>Alias</th>
                             <th>Apellido y Nombre</th>
                             <th>CUIL</th>
                             <th>Email</th>
@@ -120,15 +130,17 @@
                     <tbody>
                         {% for op in todos_operadores %}
                             <tr>
-                                <td><strong>{{ op.nombre_corto }}</strong></td>
-                                <td>{{ op.apellido }}, {{ op.nombre }}</td>
-                                <td>{{ op.cuil|default:"-" }}</td>
-                                <td>{{ op.email|default:"-" }}</td>
                                 <td>
-                                    <span
-                                        class="badge status-badge"
-                                        style="background: {% if op.activo %}#17633a{% else %}#64748b{% endif %};"
-                                    >
+                                    <span class="op-alias-cell">
+                                        <span class="op-avatar" aria-hidden="true">{{ op.nombre_corto|first }}</span>
+                                        <strong>{{ op.nombre_corto }}</strong>
+                                    </span>
+                                </td>
+                                <td>{{ op.apellido }}, {{ op.nombre }}</td>
+                                <td class="op-cuil">{{ op.cuil|default:"-" }}</td>
+                                <td class="op-email">{{ op.email|default:"-" }}</td>
+                                <td>
+                                    <span class="status-pill {% if op.activo %}is-active{% else %}is-inactive{% endif %}">
                                         {% if op.activo %}Activo{% else %}Inactivo{% endif %}
                                     </span>
                                 </td>
@@ -136,7 +148,7 @@
                                     <div class="crud-actions">
                                         <button
                                             type="button"
-                                            class="btn-sm open-edit-op"
+                                            class="icon-action-btn is-edit open-edit-op"
                                             data-id="{{ op.id }}"
                                             data-corto="{{ op.nombre_corto }}"
                                             data-apellido="{{ op.apellido }}"
@@ -144,28 +156,62 @@
                                             data-cuil="{{ op.cuil }}"
                                             data-email="{{ op.email }}"
                                             data-activo="{% if op.activo %}1{% else %}0{% endif %}"
+                                            title="Editar {{ op.nombre_corto }}"
+                                            aria-label="Editar {{ op.nombre_corto }}"
                                         >
-                                            Editar
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                                            </svg>
                                         </button>
-                                        <form method="post" style="margin: 0;">
+                                        <form method="post" style="margin: 0; display: inline;">
                                             {% csrf_token %}
                                             <input type="hidden" name="accion" value="toggle_operador">
                                             <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
                                             <input type="hidden" name="operador_id" value="{{ op.id }}">
-                                            <button type="submit" class="btn-sm btn-secondary">
-                                                {% if op.activo %}Desactivar{% else %}Activar{% endif %}
+                                            <button
+                                                type="submit"
+                                                class="icon-action-btn {% if op.activo %}is-toggle{% else %}is-activate{% endif %}"
+                                                title="{% if op.activo %}Desactivar {{ op.nombre_corto }}{% else %}Activar {{ op.nombre_corto }}{% endif %}"
+                                                aria-label="{% if op.activo %}Desactivar {{ op.nombre_corto }}{% else %}Activar {{ op.nombre_corto }}{% endif %}"
+                                            >
+                                                {% if op.activo %}
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <circle cx="12" cy="12" r="10"/>
+                                                        <line x1="10" y1="15" x2="10" y2="9"/>
+                                                        <line x1="14" y1="15" x2="14" y2="9"/>
+                                                    </svg>
+                                                {% else %}
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                                                        <polyline points="22 4 12 14.01 9 11.01"/>
+                                                    </svg>
+                                                {% endif %}
                                             </button>
                                         </form>
                                         <form
                                             method="post"
-                                            style="margin: 0;"
+                                            style="margin: 0; display: inline;"
                                             onsubmit="return confirm('¿Eliminar al operador {{ op.nombre_corto }}?');"
                                         >
                                             {% csrf_token %}
                                             <input type="hidden" name="accion" value="eliminar_operador">
                                             <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
                                             <input type="hidden" name="operador_id" value="{{ op.id }}">
-                                            <button type="submit" class="btn-sm button-danger">Eliminar</button>
+                                            <button
+                                                type="submit"
+                                                class="icon-action-btn is-delete"
+                                                title="Eliminar {{ op.nombre_corto }}"
+                                                aria-label="Eliminar {{ op.nombre_corto }}"
+                                            >
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="3 6 5 6 21 6"/>
+                                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                                                    <path d="M10 11v6"/>
+                                                    <path d="M14 11v6"/>
+                                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                                                </svg>
+                                            </button>
                                         </form>
                                     </div>
                                 </td>
@@ -174,38 +220,6 @@
                     </tbody>
                 </table>
             </div>
-
-            <details style="margin-top: 16px;">
-                <summary style="cursor: pointer; font-weight: 700; color: #0b6bcb;">+ Agregar nuevo operador</summary>
-                <form method="post" class="field-grid" style="margin-top: 12px;">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="agregar_operador">
-                    <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
-                    <p style="margin: 0;">
-                        <label for="op_corto">Alias en guardia</label>
-                        <input id="op_corto" name="nombre_corto" required placeholder="Ej: MARCOS">
-                    </p>
-                    <p style="margin: 0;">
-                        <label for="op_apellido">Apellido</label>
-                        <input id="op_apellido" name="apellido" required>
-                    </p>
-                    <p style="margin: 0;">
-                        <label for="op_nombre">Nombre</label>
-                        <input id="op_nombre" name="nombre" required>
-                    </p>
-                    <p style="margin: 0;">
-                        <label for="op_cuil">CUIL</label>
-                        <input id="op_cuil" name="cuil">
-                    </p>
-                    <p style="margin: 0;">
-                        <label for="op_email">Email</label>
-                        <input id="op_email" name="email" type="email">
-                    </p>
-                    <p style="margin: 0; align-self: end;">
-                        <button type="submit" style="margin-top: 0;">Agregar operador</button>
-                    </p>
-                </form>
-            </details>
         </section>
 
         <dialog id="edit-op-modal" class="call-modal" aria-labelledby="edit-op-title">
@@ -216,12 +230,12 @@
             <div class="call-modal-body">
                 <form method="post">
                     {% csrf_token %}
-                    <input type="hidden" name="accion" value="editar_operador">
+                    <input type="hidden" name="accion" id="edit-op-accion" value="editar_operador">
                     <input type="hidden" name="semana" value="{{ semana_lunes|date:'Y-m-d' }}">
                     <input type="hidden" name="operador_id" id="edit-op-id">
 
                     <label for="edit-op-corto">Alias en guardia</label>
-                    <input id="edit-op-corto" name="nombre_corto" required>
+                    <input id="edit-op-corto" name="nombre_corto" required placeholder="Ej: MARCOS">
 
                     <label for="edit-op-apellido">Apellido</label>
                     <input id="edit-op-apellido" name="apellido" required>
@@ -235,14 +249,14 @@
                     <label for="edit-op-email">Email</label>
                     <input id="edit-op-email" name="email" type="email">
 
-                    <label class="guardia-op-label" style="margin-top: 14px; font-size: 14px;">
-                        <input type="checkbox" id="edit-op-activo" name="activo">
+                    <label id="edit-op-activo-wrap" class="guardia-op-label" style="margin-top: 14px; font-size: 14px;">
+                        <input type="checkbox" id="edit-op-activo" name="activo" checked>
                         <span>Operador activo</span>
                     </label>
 
                     <div class="actions" style="margin-top: 18px; margin-bottom: 0; justify-content: flex-end;">
                         <button type="button" id="edit-op-cancel" class="btn-secondary" style="margin-top: 0;">Cancelar</button>
-                        <button type="submit" style="margin-top: 0;">Guardar cambios</button>
+                        <button type="submit" id="edit-op-submit" style="margin-top: 0;">Guardar cambios</button>
                     </div>
                 </form>
             </div>
@@ -250,8 +264,32 @@
 
         <script>
             const editModal = document.getElementById('edit-op-modal');
+            const editTitle = document.getElementById('edit-op-title');
+            const editAccion = document.getElementById('edit-op-accion');
+            const editSubmit = document.getElementById('edit-op-submit');
+            const editActivoWrap = document.getElementById('edit-op-activo-wrap');
+
+            document.getElementById('open-create-op').addEventListener('click', () => {
+                editTitle.textContent = 'Nuevo operador';
+                editAccion.value = 'agregar_operador';
+                editSubmit.textContent = 'Crear operador';
+                editActivoWrap.style.display = 'none';
+                document.getElementById('edit-op-id').value = '';
+                document.getElementById('edit-op-corto').value = '';
+                document.getElementById('edit-op-apellido').value = '';
+                document.getElementById('edit-op-nombre').value = '';
+                document.getElementById('edit-op-cuil').value = '';
+                document.getElementById('edit-op-email').value = '';
+                document.getElementById('edit-op-activo').checked = true;
+                editModal.showModal();
+            });
+
             document.querySelectorAll('.open-edit-op').forEach((btn) => {
                 btn.addEventListener('click', () => {
+                    editTitle.textContent = 'Editar operador';
+                    editAccion.value = 'editar_operador';
+                    editSubmit.textContent = 'Guardar cambios';
+                    editActivoWrap.style.display = 'flex';
                     document.getElementById('edit-op-id').value = btn.dataset.id;
                     document.getElementById('edit-op-corto').value = btn.dataset.corto;
                     document.getElementById('edit-op-apellido').value = btn.dataset.apellido;
