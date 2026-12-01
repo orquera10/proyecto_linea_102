@@ -46,7 +46,7 @@
             </select>
         </p>
         <p class="filter-action">
-            <a class="button" href="{% url 'llamadas:stats' %}">Limpiar</a>
+            <a class="button" href="{% url 'llamadas:stats' %}{% if canal == 'whatsapp' %}?canal=whatsapp{% endif %}">Limpiar</a>
         </p>
     </form>
 
