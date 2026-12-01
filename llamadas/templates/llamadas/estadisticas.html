@@ -177,7 +177,7 @@
                                 <td>{{ ev.fecha_hora|date:"d/m/Y H:i" }}</td>
                                 <td><span class="badge status-badge" style="background: {{ ev.tipo_color }};">{{ ev.tipo }}</span></td>
                                 <td>{{ ev.direccion }}</td>
-                                <td>{{ ev.telefono }}</td>
+                                <td>{{ ev.telefono|default:"Sin número disponible" }}</td>
                                 <td><span class="badge status-badge" style="background: {{ ev.estado_color }};">{{ ev.estado }}</span></td>
                             </tr>
                         {% endfor %}

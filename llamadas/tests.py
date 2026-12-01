@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from .models import EventoWhatsApp, Guardia, InformeLlamada, Operador, RegistroLlamada, SincronizacionNAS
 from .sync import sincronizar_desde_nas
+from .whatsapp import procesar_webhook_evolution
 
 
 class InformeLlamadaTests(TestCase):
@@ -84,6 +85,19 @@ class InformeLlamadaTests(TestCase):
         self.assertContains(admin_ok, 'WhatsApp (QR)')
         self.assertContains(admin_ok, 'cron')
         self.assertContains(admin_ok, 'Exitosa')
+
+    def test_llamada_saliente_con_destino_y_llamada_con_lid(self):
+        procesar_webhook_evolution({'event': 'call', 'sender': '111@s.whatsapp.net', 'data': {
+            'id': 'saliente', 'from': '111@s.whatsapp.net', 'to': '222@s.whatsapp.net',
+        }})
+        evento = EventoWhatsApp.objects.get(id_evento='call:saliente')
+        self.assertEqual((evento.direccion, evento.telefono), (EventoWhatsApp.Direccion.SALIENTE, '222'))
+        item = {'id': 'entrante', 'from': '333@lid'}
+        procesar_webhook_evolution({'event': 'call', 'data': item})
+        self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').telefono, '')
+        item.update(fromPn='444@s.whatsapp.net', status='accept')
+        procesar_webhook_evolution({'event': 'call', 'data': item})
+        self.assertEqual(EventoWhatsApp.objects.get(id_evento='call:entrante').telefono, '444')
 
     def test_whatsapp_webhook_and_channel_stats(self):
         with override_settings(WHATSAPP_WEBHOOK_TOKEN='secret-token'):

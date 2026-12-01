@@ -209,6 +209,17 @@ def _limpiar_telefono(jid):
     return value[:60]
 
 
+def _numero_contacto(*candidatos):
+    for jid in candidatos:
+        valor = str(jid or '').strip()
+        if '@' in valor and valor.split('@', 1)[1] not in {'s.whatsapp.net', 'c.us'}:
+            continue
+        numero = _limpiar_telefono(valor)
+        if numero.lstrip('+').isdigit():
+            return numero
+    return ''
+
+
 def _parse_timestamp(ts_value):
     try:
         ts = int(ts_value)
@@ -222,7 +233,7 @@ def _parse_timestamp(ts_value):
 def _detectar_tipo_mensaje(message_dict):
     if not isinstance(message_dict, dict):
         return EventoWhatsApp.Tipo.OTRO
-    if 'callLogMesssage' in message_dict or 'call' in message_dict or 'bcallMessage' in message_dict:
+    if any(k in message_dict for k in ('callLogMessage', 'callLogMesssage', 'call', 'bcallMessage')):
         return EventoWhatsApp.Tipo.LLAMADA
     if 'audioMessage' in message_dict or 'pttMessage' in message_dict:
         return EventoWhatsApp.Tipo.AUDIO
@@ -269,7 +280,18 @@ def procesar_webhook_evolution(payload):
                 continue
             raw_status = str(item.get('status') or 'offer').strip().lower()
             estado = status_map.get(raw_status, EventoWhatsApp.Estado.RECIBIDA)
-            telefono = _limpiar_telefono(item.get('from') or item.get('chatId') or '')
+            origen = item.get('from')
+            propio = _numero_contacto(payload.get('sender'))
+            saliente = item.get('fromMe') is True or bool(propio and propio == _numero_contacto(origen))
+            extremo = 'to' if saliente else 'from'
+            telefono = _numero_contacto(
+                item.get(extremo + 'Pn'), item.get(extremo), item.get('remoteJidAlt'),
+                item.get('chatId'), item.get('remoteJid'),
+            )
+            if telefono and telefono == propio:
+                telefono = ''
+            if saliente and estado == EventoWhatsApp.Estado.RECIBIDA:
+                estado = EventoWhatsApp.Estado.ENVIADO
             es_video = bool(item.get('isVideo'))
             fecha_hora = _parse_timestamp(item.get('date') or item.get('timestamp'))
 
@@ -277,7 +299,7 @@ def procesar_webhook_evolution(payload):
                 id_evento=f'call:{call_id}',
                 defaults={
                     'tipo': EventoWhatsApp.Tipo.LLAMADA,
-                    'direccion': EventoWhatsApp.Direccion.ENTRANTE,
+                    'direccion': EventoWhatsApp.Direccion.SALIENTE if saliente else EventoWhatsApp.Direccion.ENTRANTE,
                     'telefono': telefono,
                     'estado': estado,
                     'es_video': es_video,
@@ -286,9 +308,16 @@ def procesar_webhook_evolution(payload):
             )
             if created:
                 guardados += 1
-            elif raw_status in {'accept', 'reject', 'timeout', 'missed'} and obj.estado != estado:
-                obj.estado = estado
-                obj.save(update_fields=['estado'])
+            else:
+                cambios = {}
+                if saliente:
+                    cambios['direccion'] = EventoWhatsApp.Direccion.SALIENTE
+                if telefono and (saliente or obj.direccion == EventoWhatsApp.Direccion.ENTRANTE):
+                    cambios['telefono'] = telefono
+                if raw_status in {'accept', 'reject', 'timeout', 'missed'}:
+                    cambios['estado'] = estado
+                if cambios:
+                    EventoWhatsApp.objects.filter(pk=obj.pk).update(**cambios)
         return {'guardados': guardados}
 
     if event in {'messages.upsert', 'messages_upsert', 'messages.set', 'messages_set'}:
@@ -303,9 +332,8 @@ def procesar_webhook_evolution(payload):
             remote_alt = str(key.get('remoteJidAlt') or '').strip()
             if not msg_id or remote_jid.endswith('@g.us') or remote_jid == 'status@broadcast':
                 continue
-            jid_efectivo = remote_alt if (remote_jid.endswith('@lid') and remote_alt) else remote_jid
             from_me = bool(key.get('fromMe'))
-            telefono = _limpiar_telefono(jid_efectivo)
+            telefono = _numero_contacto(remote_jid, remote_alt)
             msg_payload = item.get('message') or {}
             tipo = _detectar_tipo_mensaje(msg_payload)
             stub_type = item.get('messageStubType')
