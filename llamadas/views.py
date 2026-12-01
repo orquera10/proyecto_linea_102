@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.paginator import Paginator
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Q, Sum
 from django.db.models.functions import ExtractHour
 from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -21,7 +21,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from .forms import ImportarLlamadasForm, InformeLlamadaForm
-from .guardias import obtener_mapa_guardias, operador_para_registro
+from .guardias import filtrar_queryset_por_operador, obtener_mapa_guardias, operador_para_registro
 from .models import EventoWhatsApp, Guardia, InformeLlamada, Operador, RegistroLlamada, SincronizacionNAS
 from .sync import abrir_audio_nas, importar_csv_desde_texto, nas_configurado, sincronizar_desde_nas
 from .whatsapp import (
@@ -329,6 +329,12 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
             context = self._get_whatsapp_context(request, today, year, month, day, selected_month_days)
             return render(request, self.template_name, context)
 
+        operadores_filtro = list(Operador.objects.filter(activo=True).order_by('nombre_corto'))
+        operador_id = parse_filter_int(request, 'operador', 1)
+        selected_operador = (
+            Operador.objects.filter(pk=operador_id).first() if operador_id else None
+        )
+
         queryset = RegistroLlamada.objects.all()
         if year:
             queryset = queryset.filter(inicio__year=year)
@@ -337,10 +343,22 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         if day:
             queryset = queryset.filter(inicio__day=day)
 
+        guardias_cubiertas = 0
+        if selected_operador:
+            queryset, guardias_cubiertas = filtrar_queryset_por_operador(
+                queryset,
+                selected_operador,
+                year=year,
+                month=month,
+                day=day,
+                extensiones=list(EXTENSIONES_OPERADORES.keys()),
+            )
+
         total = queryset.count()
         agregados = queryset.aggregate(
             duracion_promedio=Avg('duracion_segundos'),
             conversacion_promedio=Avg('conversacion_segundos'),
+            conversacion_total=Sum('conversacion_segundos'),
         )
 
         conteos_por_estado = {
@@ -396,6 +414,8 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
         page_obj = paginator.get_page(request.GET.get('page'))
 
         filter_params = {'canal': 'central'}
+        if selected_operador:
+            filter_params['operador'] = selected_operador.id
         if year:
             filter_params['year'] = year
         if month:
@@ -457,6 +477,10 @@ class EstadisticasLlamadasView(LoginRequiredMixin, View):
                 'selected_year': year,
                 'selected_month': month,
                 'selected_day': day,
+                'operadores_filtro': operadores_filtro,
+                'selected_operador': selected_operador,
+                'guardias_cubiertas': guardias_cubiertas,
+                'conversacion_total': format_seconds(agregados['conversacion_total']),
                 'porcentaje_atendidas': porcentaje_atendidas,
                 'porcentaje_no_atendidas': porcentaje_no_atendidas,
                 'duracion_promedio': format_seconds(agregados['duracion_promedio']),

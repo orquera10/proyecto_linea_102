@@ -219,6 +219,44 @@ class InformeLlamadaTests(TestCase):
         )
         self.assertFalse(Operador.objects.filter(pk=op.id).exists())
 
+    def test_stats_filter_by_operador_isolates_shift_calls(self):
+        self.client.force_login(self.user)
+        rodrigo = Operador.objects.get(nombre_corto='RODRIGO')
+        paola = Operador.objects.get(nombre_corto='PAOLA')
+
+        # 2026-11-02 10:00 -> turno 07_13 de RODRIGO
+        RegistroLlamada.objects.create(
+            id_unico='op-filter-rodrigo',
+            numero_origen='111111',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=timezone.make_aware(datetime(2026, 11, 2, 10, 0, 0)),
+            duracion_segundos=180,
+            conversacion_segundos=150,
+        )
+        # 2026-11-05 10:00 -> turno 07_13 de PAOLA
+        RegistroLlamada.objects.create(
+            id_unico='op-filter-paola',
+            numero_origen='222222',
+            numero_destino='200',
+            estado=RegistroLlamada.Estado.ANSWERED,
+            inicio=timezone.make_aware(datetime(2026, 11, 5, 10, 0, 0)),
+            duracion_segundos=90,
+            conversacion_segundos=75,
+        )
+
+        resp = self.client.get(
+            reverse('llamadas:stats'),
+            {'year': 2026, 'month': 11, 'operador': rodrigo.id},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Estadisticas de RODRIGO')
+        self.assertContains(resp, '111111')
+        self.assertNotContains(resp, '222222')
+        self.assertContains(resp, 'Guardias en el periodo')
+        self.assertEqual(resp.context['total'], 1)
+        self.assertNotEqual(rodrigo.id, paola.id)
+
     def test_admin_puede_guardar_guardias_semanales(self):
         self.user.is_staff = True
         self.user.save()

@@ -6,11 +6,24 @@
 <section class="panel">
     <div class="actions">
         <div>
-            <h1>{% if canal == 'whatsapp' %}Estadisticas de WhatsApp{% else %}Estadisticas de llamadas{% endif %}</h1>
+            <h1>
+                {% if canal == 'whatsapp' %}
+                    Estadisticas de WhatsApp
+                {% elif selected_operador %}
+                    Estadisticas de {{ selected_operador.nombre_corto }}
+                {% else %}
+                    Estadisticas de llamadas
+                {% endif %}
+            </h1>
+            {% if selected_operador and canal != 'whatsapp' %}
+                <p class="muted" style="margin: 4px 0 0;">
+                    {{ selected_operador.apellido }}, {{ selected_operador.nombre }} &middot; Llamadas registradas durante sus guardias cargadas.
+                </p>
+            {% endif %}
         </div>
     </div>
 
-    <form id="stats-filter-form" method="get" class="filter-bar">
+    <form id="stats-filter-form" method="get" class="filter-bar {% if canal != 'whatsapp' %}has-operator{% endif %}">
         <p class="filter-field">
             <label for="canal">Canal</label>
             <select id="canal" name="canal">
@@ -18,6 +31,19 @@
                 <option value="whatsapp" {% if canal == 'whatsapp' %}selected{% endif %}>WhatsApp</option>
             </select>
         </p>
+        {% if canal != 'whatsapp' %}
+            <p class="filter-field">
+                <label for="operador">Operador</label>
+                <select id="operador" name="operador">
+                    <option value="">Todos</option>
+                    {% for op in operadores_filtro %}
+                        <option value="{{ op.id }}" {% if selected_operador and selected_operador.id == op.id %}selected{% endif %}>
+                            {{ op.nombre_corto }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </p>
+        {% endif %}
         <p class="filter-field">
             <label for="year">Año</label>
             <select id="year" name="year">
@@ -207,6 +233,16 @@
             <strong>{{ conversacion_promedio }}</strong>
             <span>Conversacion promedio</span>
         </div>
+        {% if selected_operador %}
+            <div class="summary-item">
+                <strong>{{ guardias_cubiertas }}</strong>
+                <span>Guardias en el periodo</span>
+            </div>
+            <div class="summary-item">
+                <strong>{{ conversacion_total }}</strong>
+                <span>Conversacion total</span>
+            </div>
+        {% endif %}
     </div>
 
     <div class="chart-grid">

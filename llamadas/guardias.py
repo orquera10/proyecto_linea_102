@@ -1,5 +1,7 @@
-from datetime import timedelta
+import calendar
+from datetime import date, datetime, time, timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Guardia
@@ -71,3 +73,71 @@ def operador_para_registro(registro, mapa_guardias):
     if not fecha or not turno:
         return None
     return mapa_guardias.get((fecha, turno))
+
+
+def rango_horario_guardia(fecha, turno):
+    """Convierte (fecha_operativa, turno) al intervalo [inicio_dt, fin_dt) en zona local."""
+    tz = timezone.get_current_timezone()
+    if turno == Guardia.Turno.T07_13:
+        start = datetime.combine(fecha, time(7, 0))
+        end = datetime.combine(fecha, time(13, 0))
+    elif turno == Guardia.Turno.T13_19:
+        start = datetime.combine(fecha, time(13, 0))
+        end = datetime.combine(fecha, time(19, 0))
+    elif turno == Guardia.Turno.T19_01:
+        start = datetime.combine(fecha, time(19, 0))
+        end = datetime.combine(fecha + timedelta(days=1), time(1, 0))
+    else:
+        start = datetime.combine(fecha + timedelta(days=1), time(1, 0))
+        end = datetime.combine(fecha + timedelta(days=1), time(7, 0))
+    return timezone.make_aware(start, tz), timezone.make_aware(end, tz)
+
+
+def filtrar_queryset_por_operador(queryset, operador, year=None, month=None, day=None, extensiones=None):
+    """Filtra RegistroLlamada a los intervalos cubiertos por el operador y devuelve (qs, guardias_cubiertas)."""
+    guardias_periodo = Guardia.objects.filter(operadores=operador)
+    if year:
+        guardias_periodo = guardias_periodo.filter(fecha__year=year)
+    if month:
+        guardias_periodo = guardias_periodo.filter(fecha__month=month)
+    if day:
+        guardias_periodo = guardias_periodo.filter(fecha__day=day)
+    guardias_cubiertas = guardias_periodo.count()
+
+    # Para cubrir madrugadas (00:00-06:59) del primer dia del filtro, incluimos tambien el dia previo
+    guardias_rango = Guardia.objects.filter(operadores=operador)
+    if year and month and day:
+        d = date(year, month, min(day, calendar.monthrange(year, month)[1]))
+        guardias_rango = guardias_rango.filter(fecha__gte=d - timedelta(days=1), fecha__lte=d)
+    elif year and month:
+        first_d = date(year, month, 1)
+        last_d = date(year, month, calendar.monthrange(year, month)[1])
+        guardias_rango = guardias_rango.filter(fecha__gte=first_d - timedelta(days=1), fecha__lte=last_d)
+    elif year:
+        first_d = date(year, 1, 1)
+        last_d = date(year, 12, 31)
+        guardias_rango = guardias_rango.filter(fecha__gte=first_d - timedelta(days=1), fecha__lte=last_d)
+
+    intervalos = sorted(
+        rango_horario_guardia(f, t)
+        for f, t in guardias_rango.values_list('fecha', 'turno')
+    )
+    if not intervalos:
+        return queryset.none(), guardias_cubiertas
+
+    # Fusionar intervalos contiguos para una consulta SQL mas compacta
+    fusionados = [list(intervalos[0])]
+    for start, end in intervalos[1:]:
+        if start <= fusionados[-1][1]:
+            if end > fusionados[-1][1]:
+                fusionados[-1][1] = end
+        else:
+            fusionados.append([start, end])
+
+    cond = Q()
+    for start, end in fusionados:
+        cond |= Q(inicio__gte=start, inicio__lt=end)
+
+    if extensiones:
+        queryset = queryset.filter(numero_destino__in=extensiones)
+    return queryset.filter(cond), guardias_cubiertas
