@@ -368,27 +368,41 @@
                             <td><span class="badge status-badge" style="background: {{ registro.efectiva_color }};">{{ registro.efectiva }}</span></td>
                             <td>
                                 {% if registro.tiene_audio %}
-                                    <button
-                                        type="button"
-                                        class="audio-play-btn open-call-modal"
-                                        data-audio-url="{% url 'llamadas:audio' registro.id %}"
-                                        data-inicio="{{ registro.inicio|date:'d/m/Y H:i' }}"
-                                        data-origen="{{ registro.numero_origen|default:'-' }}"
-                                        data-destino="{{ registro.numero_destino|default:'-' }}"
-                                        data-estado="{{ registro.estado }}"
-                                        data-estado-color="{{ registro.estado_color }}"
-                                        data-duracion="{{ registro.duracion }}"
-                                        data-conversacion="{{ registro.conversacion }}"
-                                        data-efectiva="{{ registro.efectiva }}"
-                                        data-efectiva-color="{{ registro.efectiva_color }}"
-                                        data-linea="{{ registro.linea_origen|default:'-' }}"
-                                        title="Escuchar grabacion"
-                                        aria-label="Escuchar grabacion"
-                                    >
-                                        <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                            <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
-                                        </svg>
-                                    </button>
+                                    <div class="audio-actions">
+                                        <button
+                                            type="button"
+                                            class="audio-play-btn open-call-modal"
+                                            data-audio-url="{% url 'llamadas:audio' registro.id %}"
+                                            data-inicio="{{ registro.inicio|date:'d/m/Y H:i' }}"
+                                            data-origen="{{ registro.numero_origen|default:'-' }}"
+                                            data-destino="{{ registro.numero_destino|default:'-' }}"
+                                            data-estado="{{ registro.estado }}"
+                                            data-estado-color="{{ registro.estado_color }}"
+                                            data-duracion="{{ registro.duracion }}"
+                                            data-conversacion="{{ registro.conversacion }}"
+                                            data-efectiva="{{ registro.efectiva }}"
+                                            data-efectiva-color="{{ registro.efectiva_color }}"
+                                            data-linea="{{ registro.linea_origen|default:'-' }}"
+                                            title="Escuchar grabacion"
+                                            aria-label="Escuchar grabacion"
+                                        >
+                                            <svg class="audio-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>
+                                            </svg>
+                                        </button>
+                                        <a
+                                            href="{% url 'llamadas:audio' registro.id %}?download=1"
+                                            class="audio-download-btn"
+                                            title="Descargar grabacion"
+                                            aria-label="Descargar grabacion"
+                                        >
+                                            <svg class="audio-play-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                                <polyline points="7 10 12 15 17 10"/>
+                                                <line x1="12" y1="15" x2="12" y2="3"/>
+                                            </svg>
+                                        </a>
+                                    </div>
                                 {% else %}
                                     <span class="muted">-</span>
                                 {% endif %}

@@ -553,7 +553,13 @@ class ReproducirAudioView(LoginRequiredMixin, View):
             response['Content-Length'] = str(file_size)
 
         response['Accept-Ranges'] = 'bytes'
-        response['Content-Disposition'] = 'inline'
+        if request.GET.get('download') == '1':
+            fecha_str = timezone.localtime(registro.inicio).strftime('%Y%m%d_%H%M%S')
+            origen_slug = re.sub(r'[^A-Za-z0-9_-]+', '', registro.numero_origen or 'llamada') or 'llamada'
+            filename = f'llamada_{fecha_str}_{origen_slug}.wav'
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        else:
+            response['Content-Disposition'] = 'inline'
         response['X-Content-Type-Options'] = 'nosniff'
         response['Cache-Control'] = 'private, no-store'
         return response

@@ -420,6 +420,11 @@ class InformeLlamadaTests(TestCase):
                 self.assertEqual(partial.status_code, 206)
                 self.assertEqual(b''.join(partial.streaming_content), wav_bytes[:12])
 
+                dl = self.client.get(reverse('llamadas:audio', args=[reg.pk]) + '?download=1')
+                self.assertEqual(dl.status_code, 200)
+                self.assertIn('attachment; filename="llamada_', dl['Content-Disposition'])
+                self.assertEqual(b''.join(dl.streaming_content), wav_bytes)
+
     def test_non_staff_cannot_access_import_screen(self):
         self.client.force_login(self.user)
 
